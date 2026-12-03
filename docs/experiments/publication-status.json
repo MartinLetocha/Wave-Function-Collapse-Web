@@ -1,0 +1,11 @@
+{
+  "title": "Procedural Generation of Computer Game Maps — experiment records",
+  "version": "1.0.0",
+  "status": "local_unpublished",
+  "date": "2026-12-01",
+  "doi": null,
+  "public_url": null,
+  "instruction": "Keep the records local. The author deferred publication; no external upload or DOI reservation is authorised at present.",
+  "document": "All reported numerical results are literal text in the DOCX. Its data citation identifies unpublished records and has no relative filesystem hyperlink.",
+  "future_action": "When publication is requested later, prepare a versioned deposit with exact inputs, raw results, summaries, source snapshot, environment and reproduction instructions. Confirm author metadata and licensing, then replace the unpublished-data citation with the real persistent identifier."
+}

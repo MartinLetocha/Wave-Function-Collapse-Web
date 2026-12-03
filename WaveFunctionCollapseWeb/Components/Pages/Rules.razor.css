@@ -1,0 +1,148 @@
+.rules-intro {
+    text-align: center;
+}
+
+.rules-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-evenly;
+    gap: 1rem;
+}
+
+.rules-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.6rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.tile-rules {
+    flex: 1 1 36rem;
+}
+
+.biome-rules {
+    flex: 1 1 27rem;
+}
+
+h4, h5 {
+    font-size: 1rem;
+    font-weight: normal;
+    margin: 0 0 0.3rem;
+}
+
+.setting {
+    gap: 1rem;
+}
+
+.setting select {
+    max-width: 65%;
+}
+
+.rules-help {
+    margin: 0.4rem 0;
+}
+
+.rules-table-scroll {
+    overflow-x: auto;
+}
+
+.rules-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.rules-table th, .rules-table td {
+    padding: 0.3rem;
+    text-align: center;
+    font-weight: normal;
+}
+
+.rules-table thead {
+    border-bottom: 1px solid black;
+}
+
+.rules-table tbody th {
+    text-align: left;
+}
+
+.rule-weight {
+    width: 4.5rem;
+    text-align: right;
+}
+
+.rules-table input {
+    vertical-align: middle;
+}
+
+.rule-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.rule-preview {
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 2rem;
+    overflow: hidden;
+}
+
+.rule-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.biome-name-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.biome-name-row label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.biome-name-row input {
+    width: 55%;
+    min-width: 0;
+}
+
+.biome-lists {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.6rem;
+}
+
+.rules-list {
+    padding: 0.3rem;
+}
+
+.rule-choice {
+    justify-content: space-between;
+    min-height: 2.4rem;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.2rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.rule-choice input {
+    flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+    .biome-lists {
+        grid-template-columns: 1fr;
+    }
+}

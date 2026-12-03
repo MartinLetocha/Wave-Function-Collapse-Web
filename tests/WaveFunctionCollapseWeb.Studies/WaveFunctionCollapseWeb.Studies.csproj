@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../WaveFunctionCollapseWeb/Algorithm/Studies.cs" />
+    <EmbeddedResource Include="../../docs/experiments/extended-study-plan.json" LogicalName="WfcStudyPlan.json" />
+    <Compile Include="../../WaveFunctionCollapseWeb/Algorithm/InfiniteMapGenerator.cs" />
+    <Compile Include="../../WaveFunctionCollapseWeb/Algorithm/GenerationOptions.cs" />
+    <Compile Include="../../WaveFunctionCollapseWeb/Algorithm/GenerationDiagnostics.cs" />
+    <Compile Include="../../WaveFunctionCollapseWeb/Models/BiomeDefinition.cs" />
+    <Compile Include="../../WaveFunctionCollapseWeb/Models/RuleTile.cs" />
+  </ItemGroup>
+</Project>

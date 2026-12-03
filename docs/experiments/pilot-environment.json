@@ -1,0 +1,35 @@
+{
+  "Date": "2026-11-25",
+  "AlgorithmVersion": "2.0",
+  "Runtime": "10.0.14",
+  "Build": "Release",
+  "OS": "Microsoft Windows NT 10.0.26300.0",
+  "LogicalProcessors": 20,
+  "SDK": "10.0.403",
+  "GitBase": "8fedd6597d1aa175eaf77efdbb79238ff334fb5c",
+  "WorkingTree": "Uncommitted implementation; source hashes identify solver files",
+  "SolverSourceSHA256": {
+    "WaveFunctionCollapseWeb/Algorithm/Experiments.cs": "57acac40a8b9ca030508d541a57ac5587018072e9e915ee71fb7b78ee74cdd27",
+    "WaveFunctionCollapseWeb/Algorithm/GenerationDiagnostics.cs": "ec135a1538bc90b946104126198a580f3ab811d07a31559b3d7533215cf82bba",
+    "WaveFunctionCollapseWeb/Algorithm/GenerationOptions.cs": "a6d6cff81bf93919049761ac47a43e9267f8e586b51b9d6c3637c796b5bac2f4",
+    "WaveFunctionCollapseWeb/Algorithm/InfiniteMapGenerator.cs": "9d5d53ef3d4e38e4947dba62b0251a32a65cf68d274a8c51c66e6cd0f324eeb1",
+    "WaveFunctionCollapseWeb/Algorithm/WFCCore.cs": "d7392842ce8b82d1ba5cb9b87ff417242511ba112907c69c5a03a5f335dfb504",
+    "WaveFunctionCollapseWeb/Algorithm/WorldPersistence.cs": "4b72702e985860160050285e3a59f20b36d43c4cb7e82e0033c117596fa2c0cf",
+    "WaveFunctionCollapseWeb/Models/BiomeDefinition.cs": "505cdf2131d8961d0997a18075678dcaf706a44ad7fa09b54ca92df177ccab8e",
+    "WaveFunctionCollapseWeb/Models/DisplayTile.cs": "94191112b0113448b382246e20bcb75c5d3672bbd1c01df1755354425b6297d3",
+    "WaveFunctionCollapseWeb/Models/ExceptionType.cs": "ab5b2a216fbda578809e9c769ef7ede6d768c074ea9b9abd8b69512a7b31b472",
+    "WaveFunctionCollapseWeb/Models/Image.cs": "8ea6e09196d5a24f43cfd8b6b6f603ab90ee2c9bff5ac03020d68481be186bff",
+    "WaveFunctionCollapseWeb/Models/Point.cs": "961eced0b49c1fba5fb396bd0d493f6d0399344dd129a1e29c0cf4101e7b65e4",
+    "WaveFunctionCollapseWeb/Models/QueueTile.cs": "5be85accf6f2df9bfc0464411dad46b8fcaa2da5b50c17f79a410d2eb113ce7e",
+    "WaveFunctionCollapseWeb/Models/RuleTile.cs": "3ce74ef2f7fe6a0416d5e2a0954945285e7eade8c9d53ae469def60af649d241",
+    "WaveFunctionCollapseWeb/Models/Tile.cs": "d2bd26b89f188cb8bf97cb746591ec976e8ecdc795acc2c50fbfdcfcc2ecffc2",
+    "WaveFunctionCollapseWeb/Data/InputTemplates.cs": "e34e08775a72c02a2d2f0528d08be122d5634dd7dd98f0c56c5b0ac52839041d"
+  },
+  "ApplicationAssemblySHA256": "a1e3a3fcef7fd44e3f6247a539302490ce2cb74cae4d98384f7ff884e0d7004c",
+  "Caveats": [
+    "Single chunk size only",
+    "Ordinary desktop workload; no CPU affinity or thermal controls",
+    "No rollback occurred in the template pilot",
+    "CI Linux run and actual mobile viewport testing have not been observed"
+  ]
+}

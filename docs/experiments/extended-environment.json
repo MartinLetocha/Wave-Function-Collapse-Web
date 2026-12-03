@@ -1,0 +1,24 @@
+{
+  "StartedUtc": "2026-12-01T14:16:31.6382049+00:00",
+  "Runtime": "10.0.14",
+  "OS": "Microsoft Windows NT 10.0.26300.0",
+  "LogicalProcessors": 20,
+  "Build": "Release",
+  "PlanSHA256": "0E5EFDACF9AD32EBAFBA4CDC491219BC6DE088614E314705E7FB745EF7FED0DD",
+  "SolverSourceSHA256": {
+    "tests/WaveFunctionCollapseWeb.Studies/Program.cs": "2FF71F363FFFE36BC1C83AE3B1D30A147F568345EE0B05D32539AD089CBDC45E",
+    "tests/WaveFunctionCollapseWeb.Studies/WaveFunctionCollapseWeb.Studies.csproj": "DF78D339FEAD6F937CB37CE4A2F7A9D4815AEA0CC1386198D59EE3E9B0BF7692",
+    "WaveFunctionCollapseWeb/Algorithm/InfiniteMapGenerator.cs": "9D5D53EF3D4E38E4947DBA62B0251A32A65CF68D274A8C51C66E6CD0F324EEB1",
+    "WaveFunctionCollapseWeb/Algorithm/GenerationOptions.cs": "A6D6CFF81BF93919049761AC47A43E9267F8E586B51B9D6C3637C796B5BAC2F4",
+    "WaveFunctionCollapseWeb/Algorithm/GenerationDiagnostics.cs": "EC135A1538BC90B946104126198A580F3AB811D07A31559B3D7533215CF82BBA",
+    "WaveFunctionCollapseWeb/Models/BiomeDefinition.cs": "505CDF2131D8961D0997A18075678DCAF706A44AD7FA09B54CA92DF177CCAB8E",
+    "WaveFunctionCollapseWeb/Models/RuleTile.cs": "3CE74EF2F7FE6A0416D5E2A0954945285E7EADE8C9D53AE469DEF60AF649D241"
+  },
+  "Caveats": [
+    "Ordinary desktop workload; no CPU affinity or thermal control.",
+    "Allocated bytes are managed allocations on the solver thread, not peak memory.",
+    "Recovery repeats repeat the same seed; they are timing repetitions, not independent problem instances.",
+    "A timeout is retained as a failure, not removed from summaries.",
+    "Bounded recovery is incomplete; an exhausted budget does not prove unsatisfiability."
+  ]
+}

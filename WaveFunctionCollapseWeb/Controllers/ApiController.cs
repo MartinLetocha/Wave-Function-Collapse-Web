@@ -4,18 +4,14 @@ using WaveFunctionCollapseWeb.Data;
 namespace WaveFunctionCollapseWeb.Controllers;
 
 [ApiController]
-public class ApiController : Controller
+public class ApiController(TileImageRegistry images) : Controller
 {
-    private readonly ILogger<ApiController> _logger;
-
-    public ApiController(ILogger<ApiController> logger) {
-        _logger = logger;
-    }
-
-    [HttpGet("TileImage")]
-    public IActionResult TileImage(Guid id)
+    [HttpGet("TileImage/{workspace:guid}/{id:guid}")]
+    public IActionResult TileImage(Guid workspace, Guid id)
     {
-        var tile = DataManager.GetTileFromDb(id);
-        return File(tile.Image.Data, tile.Image.DataType);
+        if (!images.TryGet(workspace, id, out var image) || image?.Data is not { Length: > 0 } bytes)
+            return NotFound();
+        if (HttpContext != null) Response.Headers.CacheControl = "private, no-store";
+        return File(bytes, image.DataType ?? "image/png");
     }
 }

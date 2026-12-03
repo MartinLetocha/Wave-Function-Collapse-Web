@@ -1,8 +1,14 @@
 {
   "version": 2,
-  "dgSpecHash": "43ADcGw+kgc=",
+  "dgSpecHash": "VEqg/6izd+w=",
   "success": true,
   "projectFilePath": "C:\\Users\\marti\\RiderProjects\\WaveFunctionCollapseWeb\\WaveFunctionCollapseWeb\\WaveFunctionCollapseWeb.csproj",
-  "expectedPackageFiles": [],
+  "expectedPackageFiles": [
+    "C:\\Users\\marti\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.14\\microsoft.aspnetcore.app.internal.assets.10.0.14.nupkg.sha512",
+    "C:\\Users\\marti\\.nuget\\packages\\skiasharp\\4.157.0\\skiasharp.4.157.0.nupkg.sha512",
+    "C:\\Users\\marti\\.nuget\\packages\\skiasharp.nativeassets.linux.nodependencies\\4.157.0\\skiasharp.nativeassets.linux.nodependencies.4.157.0.nupkg.sha512",
+    "C:\\Users\\marti\\.nuget\\packages\\skiasharp.nativeassets.macos\\4.157.0\\skiasharp.nativeassets.macos.4.157.0.nupkg.sha512",
+    "C:\\Users\\marti\\.nuget\\packages\\skiasharp.nativeassets.win32\\4.157.0\\skiasharp.nativeassets.win32.4.157.0.nupkg.sha512"
+  ],
   "logs": []
 }

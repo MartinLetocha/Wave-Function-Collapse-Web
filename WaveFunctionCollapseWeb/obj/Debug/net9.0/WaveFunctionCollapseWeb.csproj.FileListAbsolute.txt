@@ -72,4 +72,9 @@ C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj
 C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\compressed\wu94iowzn9-dwna995nr4.gz
 C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\compressed\7dyzmnjyck-dwna995nr4.gz
 C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\WaveFunctionCollapseWeb.sourcelink.json
-C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\compressed\10jbjcucla-llklnrmwh4.gz
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\rpswa.dswa.cache.json
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\rjimswa.dswa.cache.json
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\rjsmrazor.dswa.cache.json
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\rjsmcshtml.dswa.cache.json
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\compressed\a1x9gprmsz-e7b9wn9i5v.gz
+C:\Users\marti\RiderProjects\WaveFunctionCollapseWeb\WaveFunctionCollapseWeb\obj\Debug\net9.0\compressed\10jbjcucla-oerh87ya2e.gz

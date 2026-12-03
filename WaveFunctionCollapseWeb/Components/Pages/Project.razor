@@ -1,0 +1,36 @@
+@page "/project"
+@using WaveFunctionCollapseWeb.Data
+@inject IJSRuntime JS
+<PageTitle>Save and load project</PageTitle>
+<h3 class="center-text">Save and load project</h3>
+<div class="panel settings-panel">
+    <p>Download a JSON snapshot containing tiles and images, rules, biomes, input, settings, and the generated world's original recipe and exploration route.</p>
+    <p>Each browser tab has its own workspace. Download a project before refreshing or closing the tab. Loading replaces this tab's workspace only after the file has been validated and reconstructed.</p>
+    <button class="primary" disabled="@busy" @onclick="Save">Download project</button>
+    <label>Load project JSON (up to 32 MB) <InputFile accept="application/json,.json" OnChange="Load" disabled="@busy" /></label>
+    <p class="help">Reconstruction requires the same algorithm version and runtime family. Animated images use their first frame. Existing editing undo history is not included.</p>
+    @if (message != null) { <p class="notice" role="status">@message</p> }
+</div>
+@code {
+    bool busy; string? message;
+    async Task Save()
+    {
+        try { await JS.InvokeVoidAsync("projectFiles.download", "wfc-project.json", "application/json", DataManager.SaveProject()); message = "Project downloaded."; }
+        catch (ArgumentException ex) { message = ex.Message; }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { message = "The download could not complete. Try again."; }
+    }
+    async Task Load(InputFileChangeEventArgs e)
+    {
+        busy = true; message = "Validating and reconstructing the project…";
+        try
+        {
+            using var stream = e.File.OpenReadStream(DataManager.MaxProjectBytes);
+            using var reader = new StreamReader(stream);
+            await DataManager.LoadProjectAsync(await reader.ReadToEndAsync());
+            message = "Project loaded. Open the map editor to continue.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or System.Text.Json.JsonException)
+        { message = $"Project not loaded: {ex.Message}"; }
+        finally { busy = false; }
+    }
+}

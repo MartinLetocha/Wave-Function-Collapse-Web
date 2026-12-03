@@ -1,0 +1,10 @@
+fixture,recovery,backtrack_limit,seeds,repetitions,complete_seeds,successful_executions,timed_out_executions,seeds_with_backtracks,completed_with_backtracks,median_attempts,median_backtracks,median_ms,p95_ms,median_allocated_bytes
+Regression4x4,Backtracking,10,30,3,30,90,0,25,25,1.0,2.0,14.457650000000001,23.729245,12022476.0
+Regression4x4,Backtracking,100,30,3,30,90,0,25,25,1.0,2.0,13.92,23.444709999999997,12022476.0
+Regression4x4,Restart,0,30,3,26,78,0,0,0,4.0,0.0,13.374649999999999,35.943524999999994,13085384.0
+Synthetic31,Backtracking,10,30,3,30,90,0,0,0,1.0,0.0,43.4915,65.975825,34775220.0
+Synthetic31,Backtracking,100,30,3,30,90,0,0,0,1.0,0.0,41.87935,67.312025,34775488.0
+Synthetic31,Restart,0,30,3,30,90,0,0,0,1.0,0.0,2.625,5.304434999999996,2862092.0
+Synthetic97,Backtracking,10,30,3,30,90,0,30,30,1.0,6.5,16.9167,44.31600499999996,15426532.0
+Synthetic97,Backtracking,100,30,3,30,90,0,30,30,1.0,6.5,16.17575,99.95801499999986,15426532.0
+Synthetic97,Restart,0,30,3,1,3,0,0,0,8.0,0.0,24.8516,24.8516,15099952

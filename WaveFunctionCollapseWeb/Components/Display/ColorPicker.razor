@@ -1,15 +1,16 @@
-<input type="color" id="head" name="head" value="@InColor" @onchange="@UpdateIt">
+<input type="color" id="head" name="head" value="@HtmlColor" @onchange="@UpdateIt">
 
 @code {
     [Parameter]
-    public string InColor { get; set; }
+    public string InColor { get; set; } = "#000000";
     [Parameter]
     public EventCallback<string> ReturnedColor { get; set; }
 
-    private void UpdateIt(ChangeEventArgs e)
-    {
-        InColor = e.Value.ToString();
-        ReturnedColor.InvokeAsync(InColor);
-    }
+    // CSS accepts #rgb, but native color inputs require #rrggbb.
+    private string HtmlColor => InColor.Length == 4 && InColor[0] == '#'
+        ? $"#{InColor[1]}{InColor[1]}{InColor[2]}{InColor[2]}{InColor[3]}{InColor[3]}"
+        : InColor;
+
+    private Task UpdateIt(ChangeEventArgs e) => ReturnedColor.InvokeAsync(e.Value?.ToString() ?? InColor);
 
 }

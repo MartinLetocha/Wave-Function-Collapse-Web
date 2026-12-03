@@ -1,15 +1,60 @@
 @page "/Settings"
-@using WaveFunctionCollapseWeb.Data
-@rendermode InteractiveServer
+@using System.Globalization
+@using WaveFunctionCollapseWeb.Algorithm
+@using WaveFunctionCollapseWeb.Components.Display
+<PageTitle>Extra settings</PageTitle>
 
-<div class="setting">Tile limit at once: <span><input type="number" value=@DataManager.settings[1] @onchange="args => { DataManager.InvokeSettingsChangeEvent(1,args.Value);}" step="1"/> <span class="tooltipmain">(?)
+<div class="map-preferences" @key="revision">
+<div class="setting">Tile limit at once: <span><input aria-label="Tile limit at once" type="number" min="1" max="128" value=@DataManager.settings[1] @onchange="e => Set(1,e)" step="1"/> <span class="tooltipmain">(?)
         <div class="tooltiptext">This says how big is the maximum zoom out -> how many tiles can be shown at once. Works for both input and output.</div></span></span>
 </div>
 <div class="setting">
-    Drag sensitivity: <span><input type="number" value=@DataManager.settings[0] step=".1" @onchange="args => { DataManager.InvokeSettingsChangeEvent(0, args.Value);}"/> <span class="tooltipmain">(?)
+    Drag sensitivity: <span><input aria-label="Drag sensitivity" type="number" min="0.1" max="100" value="@Convert.ToString(DataManager.settings[0], CultureInfo.InvariantCulture)" step=".1" @onchange="e => Set(0,e)"/> <span class="tooltipmain">(?)
         <div class="tooltiptext">This makes the drag sensitivity different. Works for both input and output.</div></span></span>
 </div>
 
+</div>
+<div class="toolbar">
+    <button @onclick="() => DataManager.Eraser = !DataManager.Eraser" aria-pressed="@DataManager.Eraser">@(DataManager.Eraser ? "Eraser on" : "Eraser off")</button>
+    <button @onclick="DataManager.UndoInput" disabled="@(!DataManager.CanUndo)">Undo stroke</button>
+    <button @onclick="DataManager.ClearInput">Clear input</button>
+</div>
+<label class="setting">Recovery:
+    <select @bind="WFCCore.Recovery">
+        <option value="@RecoveryStrategy.Restart">Restart chunk</option>
+        <option value="@RecoveryStrategy.Backtracking">Bounded backtracking</option>
+    </select>
+</label>
+@if (WFCCore.Recovery == RecoveryStrategy.Backtracking)
+{
+    <label class="setting">Backtracks per attempt:
+        <input @key="revision" type="number" min="0" max="1000" value="@WFCCore.BacktrackLimit" @onchange="BacktrackChanged" />
+    </label>
+}
+<label class="setting">Capture solver trace: <input class="better-checkbox" type="checkbox" @bind="WFCCore.CaptureTrace" /></label>
+<p class="help">Select Regenerate on the Algorithm page to apply recovery and trace settings. Click the input map to paint, drag to pan, right-drag to paint continuously, and scroll to zoom.</p>
+@if (error != null) { <p class="validation-message" role="alert">@error</p> }
+<details class="additional-tools">
+    <summary>Rule inspector and solver trace</summary>
+    <RuleInspector />
+    <SolverInspector />
+</details>
 @code {
-
+    string? error;
+    int revision;
+    void BacktrackChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int value) && value is >= 0 and <= 1000)
+        {
+            WFCCore.BacktrackLimit = value;
+            error = null;
+        }
+        else error = "Backtrack limit must be between 0 and 1000.";
+        revision++;
+    }
+    void Set(int id, ChangeEventArgs e)
+    {
+        error = DataManager.InvokeSettingsChangeEvent(id,e.Value) ? null : id == 1 ? "Enter a whole number from 1 to 128." : "Enter a sensitivity from 0.1 to 100.";
+        revision++;
+    }
 }

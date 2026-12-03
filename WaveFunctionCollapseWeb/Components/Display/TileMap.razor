@@ -3,195 +3,141 @@
 @using WaveFunctionCollapseWeb.Algorithm
 @using WaveFunctionCollapseWeb.Data
 @using WaveFunctionCollapseWeb.Models
-@rendermode InteractiveServer
+
+@implements IDisposable
 @inject IJSRuntime JS
 
-<div>
-    <div class="zoom-display not-selectable" style="width: @(displayWidth)vh; position: absolute; z-index: 1; color: white;"><span style="margin-left: 10px;">@offsetX,@offsetY</span> <span style="margin-right: 10px;">@Width x @Height</span></div>
+<div class="map-shell" style="--map-width: @(displayWidth)vh; aspect-ratio: @displayWidth / @displayHeight">
+    <div class="zoom-display not-selectable" style="width: 100%; position: absolute; z-index: 1; color: white;"><span style="margin-left: 10px;">@offsetX,@offsetY</span> <span style="margin-right: 10px;">@Width x @Height</span></div>
     <div class="wrapper"
          id="tileMap"
          @ref="tileRef"
          @onwheel="OnWheel"
-         @onmousedown="OnMouseDown"
-         @onmouseup="OnMouseUp"
-         @onmousemove="OnMouseMove"
-         @onmouseleave="OnMouseLeave"
+         @onpointerdown="OnMouseDown"
+         @onpointerup="OnMouseUp"
+         @onpointermove="OnMouseMove"
+         @onpointerleave="OnMouseLeave"
          oncontextmenu="return false;"
          @onwheel:preventDefault="true"
-         style="width: @(displayWidth)vh; height: @(displayHeight)vh">
-
-        <div class="canvas">
-
-            <div class="grid"
-                 style="grid-template-columns: repeat(@Height, @(ColumnSize)vh); grid-template-rows: repeat(@Width, @(RowSize)vh)">
-                @for (int y = 0 + offsetY; y < Width + offsetY; y++)
-                {
-                    for (int x = 0 + offsetX; x < Height + offsetX; x++)
-                    {
-                        if (viewTiles.TryGetValue((x, y), out var id))
-                        {
-                            Tile tile = DataManager.GetTileFromDb(id);
-                            if (tile.Image.Data == null)
-                            {
-                                <div class="cell"
-                                     style="background: @tile.Background; color: @tile.TextColor; font-size: @(FontSize)vh">@(tile.Text)</div>
-                            }
-                            else
-                            {
-                                <div class="cell"
-                                     style=" color: @tile.TextColor; font-size: @(FontSize)vh">
-                                    <img src="TileImage?id=@tile.ID" loading="lazy"
-                                         decoding="async" width="100%" height="100%"
-                                         draggable="false"
-                                         ondragstart="return false;"/><span class="center-text-img">@(tile.Text)</span>
-                                </div>
-                            }
-                        }
-                        else
-                        {
-                            <div class="cell" style="font-size: @(FontSize)vh">?</div>
-                        }
-                    }
-                }
-            </div>
-
-        </div>
-
+         style="grid-template-columns: repeat(@Width, minmax(0, 1fr)); grid-template-rows: repeat(@Height, minmax(0, 1fr)); font-size: @(FontSize)vh">
+        <MapCells Tiles="viewTiles" X="offsetX" Y="offsetY" Width="Width" Height="Height" />
     </div>
 
 </div>
 
-<script>
-    window.getRelativePos = function (element, clientX, clientY) {
-        const rect = element.getBoundingClientRect();
-        return {
-            x: clientX - rect.left,
-            y: clientY - rect.top
-        };
-    };
-    window.getViewportHeight = () => {
-        return window.innerHeight;
-    };
-</script>
-
 @code {
-    [Parameter] public int displayWidth { get; set; }
-    [Parameter] public int displayHeight { get; set; }
+    [Parameter] public int displayWidth { get; set; } = 50;
+    [Parameter] public int displayHeight { get; set; } = 50;
+    private string FontSize => (displayWidth / (decimal)Width / 3).ToString(CultureInfo.InvariantCulture);
 
     //what is shown
     private Dictionary<(int, int), Guid> viewTiles = new();
 
-    //avoiding multiple generation calls
-    private bool blockGeneration = false;
-
-    string ColumnSize => (displayHeight / (decimal)Height)
-        .ToString(CultureInfo.InvariantCulture);
-
-    string RowSize => (displayWidth / (decimal)Width)
-        .ToString(CultureInfo.InvariantCulture);
-    
-    string FontSize => (displayWidth / (decimal)Width / 3)
-        .ToString(CultureInfo.InvariantCulture);
-
-    int Width = 8;
+int Width = 8;
     int Height = 8;
 
     //dragging
     private bool isDragging = false;
-    private Point startDrag;
+    private Point startDrag = new(0, 0);
     private int offsetX = 0;
     private int offsetY = 0;
-    private int tempOffsetX = 0;
-    private int tempOffsetY = 0;
+    private bool didPan;
+    private bool pendingStroke;
+    private Point mapSize = new(400,400);
+    private bool disposed;
     private bool isRightClick = false;
     
     //options
-    private double Sensitivity;
-    private int TileLimit;
+    private double Sensitivity => Math.Max(0.1, Convert.ToDouble(DataManager.settings[0]));
+    private int TileLimit => Math.Max(1, Convert.ToInt32(DataManager.settings[1]));
 
     //for JS
     private ElementReference tileRef;
 
     protected override void OnInitialized()
     {
-        DataManager.Start();
-        Sensitivity = Convert.ToDouble(DataManager.settings[0]);
-        TileLimit = Convert.ToInt32(DataManager.settings[1]);
-        DataManager.OnSettingChangeDouble += DataManagerOnOnSettingChangeDouble;
-        DataManager.OnSettingChangeInt += DataManagerOnOnSettingChangeInt;
+        DataManager.OnInputChange += RefreshInput;
+        ReadInput();
+    }
+
+    private void ReadInput()
+    {
+        Width = Height = 8;
         if (DataManager.width != 0)
         {
             Width = DataManager.width;
             Height = DataManager.height;
         }
 
+        Width = Math.Clamp(Width, 1, TileLimit);
+        Height = Math.Clamp(Height, 1, TileLimit);
+
         offsetX = DataManager.offsetX;
         offsetY = DataManager.offsetY;
-        if (DataManager.viewTiles.Count >= 1)
-        {
-            viewTiles = DataManager.viewTiles;
-        }
+        viewTiles = DataManager.viewTiles;
     }
 
-    void OnMouseDown(MouseEventArgs e)
+    private void RefreshInput()
     {
-        if (e.Button == 2)
+        if (disposed)
+            return;
+        _ = InvokeAsync(() =>
         {
-            isRightClick = true;
-        }
+            if (disposed)
+                return;
+            isDragging = isRightClick = false;
+            ReadInput();
+            StateHasChanged();
+        });
+    }
 
+    public void Dispose()
+    {
+        disposed = true;
+        DataManager.OnInputChange -= RefreshInput;
+    }
 
-        tempOffsetX = offsetX;
-        tempOffsetY = offsetY;
+    async Task OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button is not (0 or 2))
+            return;
+        mapSize = await JS.InvokeAsync<Point>("mapCoordinates.getSize", tileRef);
+        pendingStroke = true;
+        isRightClick = e.Button == 2;
+        didPan = false;
         isDragging = true;
         startDrag = new Point(e.ScreenX, e.ScreenY);
-    }
-    private void DataManagerOnOnSettingChangeInt(int id, int value)
-    {
-        switch (id)
-        {
-            case 1:
-                TileLimit = value;
-                break;
-        }
-    }
-
-    private void DataManagerOnOnSettingChangeDouble(int id, double value)
-    {
-        switch (id)
-        {
-            case 0://sensitivity
-                Sensitivity = value;
-                break;
-        }
+        if (isRightClick)
+            await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
     }
     // to solve mouse out of bounds dragging continuation
     void OnMouseLeave()
     {
         isDragging = false;
+        isRightClick = false;
+        SaveViewport();
     }
 
 
     async Task OnMouseUp(MouseEventArgs e)
     {
+        bool shouldPaint = isDragging && !isRightClick && e.Button == 0 && !didPan;
         isDragging = false;
-        if (isRightClick)
-        {
-            isRightClick = false;
-            return;
-        }
-
-        if (tempOffsetX == offsetX && tempOffsetY == offsetY)
-        {
+        isRightClick = false;
+        if (shouldPaint)
             await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
-        }
-
-        DataManager.offsetX = offsetX;
-        DataManager.offsetY = offsetY;
+        SaveViewport();
     }
 
     async Task OnMouseMove(MouseEventArgs e)
     {
+        if (!isDragging)
+            return;
+        if ((e.Buttons & (isRightClick ? 2 : 1)) == 0)
+        {
+            OnMouseLeave();
+            return;
+        }
         if (isRightClick)
         {
             await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
@@ -202,58 +148,53 @@
         {
             double xDifference = e.ScreenX - startDrag.X;
             double yDifference = e.ScreenY - startDrag.Y;
-            if (xDifference >= (double)displayWidth / Width * Sensitivity || xDifference <= -((double)displayWidth / Width * Sensitivity))
+            if (xDifference >= mapSize.X / Width * Sensitivity / 8 || xDifference <= -(mapSize.X / Width * Sensitivity / 8))
             {
                 startDrag.X = e.ScreenX;
                 offsetX += 1 * (-Math.Sign(xDifference));
+                didPan = true;
             }
 
-            if (yDifference >= (double)displayHeight / Height * Sensitivity || yDifference <= -((double)displayHeight / Height * Sensitivity))
+            if (yDifference >= mapSize.Y / Height * Sensitivity / 8 || yDifference <= -(mapSize.Y / Height * Sensitivity / 8))
             {
                 startDrag.Y = e.ScreenY;
                 offsetY += 1 * (-Math.Sign(yDifference));
+                didPan = true;
             }
         }
     }
 
     void OnWheel(WheelEventArgs e)
     {
-        if (e.DeltaY > 0)
-        {
-            if (Width >= TileLimit)
-                return;
-            Width++;
-            Height++;
-        }
-        else
-        {
-            if (Width <= 1)
-                return;
-            Width--;
-            Height--;
-        }
+        if (e.DeltaY == 0)
+            return;
+        int change = Math.Sign(e.DeltaY);
+        Width = Math.Clamp(Width + change, 1, TileLimit);
+        Height = Math.Clamp(Height + change, 1, TileLimit);
 
-        DataManager.width = Width;
-        DataManager.height = Height;
-        DataManager.viewTiles = viewTiles;
-        WFCCore.ChangeInputTiles(viewTiles);
+        SaveViewport();
     }
 
     async Task Paint(double clientX, double clientY, Guid paintId)
     {
-        double viewportHeightPx = await JS.InvokeAsync<double>("getViewportHeight");
-        var pos = await JS.InvokeAsync<Point>("getRelativePos", tileRef, clientX, clientY);
-        double tileSizePx = displayHeight / (double)Height * (viewportHeightPx / 100.0);
-        int x = (int)Math.Floor(pos.X / tileSizePx + offsetX);
-        int y = (int)Math.Floor(pos.Y / tileSizePx + offsetY);
-        if (!viewTiles.TryAdd((x, y), paintId))
-        {
-            viewTiles[(x, y)] = paintId;
-        }
+        int originX = offsetX;
+        int originY = offsetY;
+        var inputAtClick = viewTiles;
+        var pos = await JS.InvokeAsync<Point?>("mapCoordinates.getCell", tileRef, clientX, clientY, Width, Height);
+        if (pos == null || !ReferenceEquals(viewTiles, inputAtClick))
+            return;
+        int x = (int)pos.X + originX;
+        int y = (int)pos.Y + originY;
+        if (pendingStroke) { DataManager.BeginStroke(); pendingStroke = false; }
+        DataManager.PaintInput((x, y), paintId);
+    }
 
-        //for persistent
-        DataManager.viewTiles = viewTiles;
-        WFCCore.ChangeInputTiles(viewTiles);
+    private void SaveViewport()
+    {
+        DataManager.offsetX = offsetX;
+        DataManager.offsetY = offsetY;
+        DataManager.width = Width;
+        DataManager.height = Height;
     }
 
 }

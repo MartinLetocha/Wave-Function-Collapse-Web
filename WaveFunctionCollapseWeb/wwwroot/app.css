@@ -221,20 +221,35 @@ h1:focus {
 .tooltipmain:hover .tooltiptext {
     visibility: visible;
 }
+.map-preferences .tooltiptext {
+    left: auto;
+    right: 0;
+    top: 100%;
+    bottom: auto;
+    max-width: calc(100vw - 3rem);
+    margin-left: 0;
+}
 
 /* map */
 
 .wrapper {
-    background: #111;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: stretch;
     overflow: hidden;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    touch-action: none;
 }
 
-.grid {
-    display: grid;
-    gap: 0;
+.wrapper .cell {
+    aspect-ratio: auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    font-size: inherit;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 .center-text-img {
     position: absolute;
@@ -283,4 +298,44 @@ h1:focus {
 
 .font-equalizer {
     font-size: 1.4rem !important;
+}
+
+/* Keep the existing appearance; constrain maps and added tools to their space. */
+main { min-width: 0; }
+.home { gap: .5rem; align-items: flex-start; }
+.input-workspace { width: 50vh; max-width: 100%; min-width: 0; flex-shrink: 0; }
+.home > .slider-map { width: 91vh; min-width: 0; flex-shrink: 1; }
+.home-settings { width: 100%; display: flex; flex-direction: column; gap: .3rem; margin-top: .6rem; }
+.home-settings .setting { min-width: 0; }
+.home-settings .setting > input, .home-settings .setting > select { min-width: 0; max-width: 65%; }
+.home-settings #input_speed { width: 4rem; }
+.map-shell { position: relative; width: var(--map-width); max-width: 100%; }
+@media (min-width: 801px) {
+    .input-workspace { display: flex; flex-direction: column; max-height: calc(100dvh - 1.35rem); }
+    .input-workspace > .map-shell { align-self: flex-start; flex: 0 1 var(--map-width); width: auto; min-height: 10rem; }
+    .home-settings { flex: none; }
+}
+.container > .display-tiles { flex-shrink: 0; min-width: max-content; }
+.notice { margin: .5rem 0; overflow-wrap: anywhere; }
+.notice.error { color: #e50000; }
+.panel { border: 1px solid black; padding: .5rem; min-width: 0; }
+.settings-panel { max-width: 800px; display: flex; flex-direction: column; gap: .5rem; }
+.toolbar, .metrics { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.inspector, .additional-tools { margin-top: .6rem; }
+.additional-tools { font-size: 1rem; }
+summary { cursor: pointer; }
+.help { margin: .3rem 0; }
+.table-scroll { overflow: auto; max-width: 100%; }
+.table-scroll table { border-collapse: collapse; width: 100%; }
+.table-scroll th, .table-scroll td { padding: .3rem; border: 1px solid black; text-align: left; vertical-align: top; }
+.trace-grid { display: grid; grid-template-columns: repeat(20,minmax(0,1fr)); max-width: 650px; gap: 1px; }
+.trace-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+.trace-selected { outline: 2px solid red; z-index: 1; }
+@media (max-width: 800px) {
+    .home { flex-wrap: wrap; }
+    .home-settings .palette { gap: .2rem; }
+    .home-settings .palette .cell { min-width: 0; }
+    .home-settings .setting, .home-settings .center-button { position: relative; }
+    .home-settings .tooltipmain { position: static; }
+    .home-settings .tooltiptext { left: 0; margin-left: 0; max-width: 100%; }
 }

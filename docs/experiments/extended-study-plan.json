@@ -1,0 +1,1296 @@
+{
+  "ProtocolVersion": "1.0.0",
+  "Date": "2026-12-01",
+  "Seeds": 30,
+  "RecoveryRepeats": 3,
+  "SecondsPerRun": 10,
+  "ExecutionOrderSeed": 20261201,
+  "Fixtures": [
+    {
+      "Name": "Coast",
+      "Study": "boundary",
+      "Description": "Exact archived pilot input. Coast and River are equivalent under undirected rules.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 2,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 5,
+          "Y": 2,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 2,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 2,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 3,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 5,
+          "Y": 3,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 3,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 3,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 4,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 5,
+          "Y": 4,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 4,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 4,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 5,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 5,
+          "Y": 5,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 5,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 5,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 6,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 6,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 0,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 7,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 7,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 4,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 6,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 7,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        }
+      ]
+    },
+    {
+      "Name": "Forest",
+      "Study": "boundary",
+      "Description": "Exact archived pilot input. Coast and River are equivalent under undirected rules.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 5,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 6,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 4,
+          "Y": 1,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 5,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 6,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 4,
+          "Y": 2,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 5,
+          "Y": 2,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 6,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 4,
+          "Y": 3,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 5,
+          "Y": 3,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 6,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 4,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 3,
+          "Y": 4,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 4,
+          "Y": 4,
+          "Tile": "f887ac89-ee4f-4fe5-979e-2d21044bb37e"
+        },
+        {
+          "X": 5,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 6,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 5,
+          "Tile": "ec4500d7-896f-49c8-a828-4dadc684faa8"
+        },
+        {
+          "X": 5,
+          "Y": 5,
+          "Tile": "ec4500d7-896f-49c8-a828-4dadc684faa8"
+        },
+        {
+          "X": 6,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 6,
+          "Tile": "ec4500d7-896f-49c8-a828-4dadc684faa8"
+        },
+        {
+          "X": 5,
+          "Y": 6,
+          "Tile": "ec4500d7-896f-49c8-a828-4dadc684faa8"
+        },
+        {
+          "X": 6,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 3,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 4,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 5,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 6,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        }
+      ]
+    },
+    {
+      "Name": "River",
+      "Study": "boundary",
+      "Description": "Exact archived pilot input. Coast and River are equivalent under undirected rules.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 0,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 0,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 0,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 1,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 1,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 1,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 2,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 2,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 2,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 3,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 3,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 3,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 4,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 4,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 4,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 4,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 4,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 5,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 5,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 5,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 5,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 5,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 6,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 6,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 6,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 6,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 0,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 1,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 2,
+          "Y": 7,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 3,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 4,
+          "Y": 7,
+          "Tile": "3c6a3c3a-718a-4aea-a3d8-4eb17bbddab0"
+        },
+        {
+          "X": 5,
+          "Y": 7,
+          "Tile": "02c84eca-1f39-47c3-97f5-e805297a7bf2"
+        },
+        {
+          "X": 6,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        },
+        {
+          "X": 7,
+          "Y": 7,
+          "Tile": "2e0ed7bd-f4e0-4594-bfe7-1942ca1470b8"
+        }
+      ]
+    },
+    {
+      "Name": "Regression4x4",
+      "Study": "recovery",
+      "Description": "Existing successful-rollback regression sample. Selected earlier for that property; a positive demonstration, not an unbiased sample of maps.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        }
+      ]
+    },
+    {
+      "Name": "Synthetic31",
+      "Study": "recovery",
+      "Description": "Four-by-four synthetic sample from Python random.Random(31), five tile types; fixed before this study was run and retained regardless of outcomes.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        }
+      ]
+    },
+    {
+      "Name": "Synthetic97",
+      "Study": "recovery",
+      "Description": "Four-by-four synthetic sample from Python random.Random(97), five tile types; fixed before this study was run and retained regardless of outcomes.",
+      "Cells": [
+        {
+          "X": 0,
+          "Y": 0,
+          "Tile": "00000002-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 0,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 0,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 0,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 1,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 1,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 1,
+          "Tile": "00000005-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 1,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 2,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 2,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 2,
+          "Tile": "00000003-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 2,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 0,
+          "Y": 3,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 1,
+          "Y": 3,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 2,
+          "Y": 3,
+          "Tile": "00000004-0000-0000-0000-000000000000"
+        },
+        {
+          "X": 3,
+          "Y": 3,
+          "Tile": "00000001-0000-0000-0000-000000000000"
+        }
+      ]
+    }
+  ],
+  "SeedFormat": "experiment-000000 through experiment-000029",
+  "RecoveryProtocol": {
+    "Mode": "Directional",
+    "Collapse": "Entropy",
+    "Size": 20,
+    "Biomes": false,
+    "Trace": false,
+    "Policies": [
+      "Restart",
+      "Backtracking with 10 rollbacks per attempt",
+      "Backtracking with 100 rollbacks per attempt"
+    ],
+    "AttemptsPerChunk": 8,
+    "RetainedDecisionFrames": 32,
+    "Runs": 810,
+    "Interpretation": "Ninety input/seed pairs. Three timing repetitions per policy. Restart and backtracking have different work budgets; compare costs as well as completion."
+  },
+  "BoundaryProtocol": {
+    "Modes": [
+      "TileByTile",
+      "Directional",
+      "Weight"
+    ],
+    "Collapse": "Entropy",
+    "Recovery": "Restart",
+    "Sizes": [
+      40,
+      60
+    ],
+    "Routes": [
+      "row-major",
+      "reverse-row-major",
+      "origin-last"
+    ],
+    "Biomes": false,
+    "Trace": false,
+    "Runs": 1620,
+    "OriginLast": "Shift the square to (-20,-20), visit cells in row order except (0,0), then request (0,0) last. Two fixed neighbouring sides at size 40; all four at size 60.",
+    "RowMajor": "Square starts at (0,0), requests proceed left to right then top to bottom.",
+    "ReverseRowMajor": "Same square, reversed list of row-major requests."
+  },
+  "Measurement": "Fresh generator per execution; one unmeasured one-chunk warm-up per fixture/mode/policy; shuffled cases. Time and thread allocations cover constructor and generation calls, excluding independent checks and CSV export. Wall-clock timeout includes checks.",
+  "Outcomes": "Retain all failures and timeouts. Validate all published neighbour pairs, separating internal and chunk-boundary edges. Compare previously published tiles after every request. Save route and output SHA256.",
+  "Publication": "Local unpublished records. User requested no external upload. Add a permanent versioned archive citation only after publication is authorised later."
+}

@@ -1,21 +1,19 @@
 ﻿@page "/"
-@using Microsoft.AspNetCore.Mvc
-@using WaveFunctionCollapseWeb.Algorithm
 @using WaveFunctionCollapseWeb.Components.Display
-@using WaveFunctionCollapseWeb.Data
-@rendermode InteractiveServer
+
+@implements IDisposable
 <PageTitle>Wave function collapse</PageTitle>
 
 <div class="home font-equalizer">
-    <div>
+    <div class="input-workspace">
         <TileMap displayWidth="50" displayHeight="50"></TileMap>
-        <div style="width: 50vh; display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.6rem">
-            <div class="templates setting"><span class="tooltipmain">Templates:<div class="tooltiptext">This picks some pre-generated inputs as input.</div></span>
-                <select class="" value=@DataManager.settings[2] @onchange="args => { DataManager.InvokeSettingsChangeEvent(2, args.Value);}">
-                    <option>None</option>
-                    <option>City</option>
-                    <option>Forest</option>
-                    <option>Plains</option>
+        <div class="home-settings">
+            <div class="templates setting"><span class="tooltipmain">Templates:<div class="tooltiptext">Load a ready-made input and generate a result. You can edit the pattern afterward. None restores your previous drawing.</div></span>
+                <select aria-label="Templates" class="" value=@DataManager.settings[2] @onchange="TemplateChanged">
+                    @foreach (var name in DataManager.AvailableTemplates)
+                    {
+                        <option>@name</option>
+                    }
                 </select>
             </div>
             <div class="palette setting"><span class="tooltipmain">Palette:<div class="tooltiptext">Click the square to make that the painting tile, you can set this in the Overview page.</div></span>
@@ -27,7 +25,7 @@
                     {
                         <span>@(index + 1)</span>
                         <div class="cell" @onclick="() => { paletteClick(id);}"
-                             style="background: @tile.Background; color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID ? 2 : 0)px red solid">
+                             style="background: @tile.Background; color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID && !DataManager.Eraser ? 2 : 0)px red solid">
                             @tile.Text
                         </div>
                     }
@@ -35,8 +33,8 @@
                     {
                         <span>@(index + 1)</span>
                         <div class="cell" @onclick="() => { paletteClick(id);}"
-                             style="color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID ? 2 : 0)px red solid">
-                            <img src="TileImage?id=@tile.ID" loading="lazy"
+                             style="color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID && !DataManager.Eraser ? 2 : 0)px red solid">
+                            <img src="@DataManager.ImageUrl(tile.ID)" loading="lazy"
                                  decoding="async" width="100%" height="100%"
                                  draggable="false"
                                  ondragstart="return false;"/><span>@tile.Text</span>
@@ -44,22 +42,22 @@
                     }
                 }
             </div>
-            <div class="setting"><span class="tooltipmain">Use Input:<div class="tooltiptext">This decides whether to use input or not.</div></span>
-                <input class="better-checkbox" type="checkbox" checked value=@DataManager.settings[3] @onchange="args => { DataManager.InvokeSettingsChangeEvent(3, args.Value);}">
+            <div class="setting"><span class="tooltipmain">Use Input:<div class="tooltiptext">Learn tile rules from the input pattern. When off, use the Rules page settings; tiles without custom rules can freely mix.</div></span>
+                <input class="better-checkbox" type="checkbox" aria-label="Use Input" checked="@((bool)DataManager.settings[3])" @onchange="args => { DataManager.InvokeSettingsChangeEvent(3, args.Value);}">
             </div>
-            <div class="setting"><span class="tooltipmain">Biomes:<div class="tooltiptext">This enables generation according to 'biomes'.</div></span><input
-                                                                                                                                                          class="better-checkbox" type="checkbox" value=@DataManager.settings[4] @onchange="args => { DataManager.InvokeSettingsChangeEvent(4, args.Value);}">
+            <div class="setting"><span class="tooltipmain">Biomes:<div class="tooltiptext">Generate a coarse WFC map of biomes, then fill each region with its tiles. Configure biome neighbors and tile membership on the Rules page.</div></span><input
+                                                                                                                                                          class="better-checkbox" type="checkbox" aria-label="Biomes" checked="@((bool)DataManager.settings[4])" @onchange="args => { DataManager.InvokeSettingsChangeEvent(4, args.Value);}">
             </div>
-            <div class="setting"><span class="tooltipmain">Tile instructions:<div class="tooltiptext">This picks how the algorithm treats tile instructions.<br/>Directional -> Each tile takes in the information based off of the locations of other tiles to it.<br/>Tile by tile -> Each tile has information on what tiles can be next to it.<br/>Weight -> Each tile has chances of a tile appearing next to it.</div>
+            <div class="setting"><span class="tooltipmain">Tile instructions:<div class="tooltiptext">Changing this regenerates the map.<br/>Directional -> Learns separate left, right, up, and down neighbors. Try River to see its vertical pattern preserved.<br/>Tile by tile -> A neighbor seen on any side is allowed on every side.<br/>Weight -> Uses observed neighbor frequencies. Symmetric input can give Directional and Tile by tile the same rules.</div>
                 </span>
-                <select class="" value=@DataManager.settings[5] @onchange="args => { DataManager.InvokeSettingsChangeEvent(5, args.Value); }">
+                <select aria-label="Tile instructions" class="" value=@DataManager.settings[5] @onchange="args => AlgorithmChanged(5, args)">
                     <option>Tile by tile</option>
                     <option>Directional</option>
                     <option>Weight</option>
                 </select></div>
             <div class="setting"><span class="tooltipmain">Collapse:<div class="tooltiptext">This chooses how the collapse happens.<br/>Random -> It gets chosen by random.<br/>Sequential -> It gets chosen row by row.<br/>Entropy -> The lowest entropy gets collapsed, if there's multiple of the same, it picks randomly.</div>
                 </span>
-                <select class="" value=@DataManager.settings[6] @onchange="args => { DataManager.InvokeSettingsChangeEvent(6, args.Value); }">
+                <select aria-label="Collapse" class="" value=@DataManager.settings[6] @onchange="args => AlgorithmChanged(6, args)">
                     <option>Entropy</option>
                     <option>Random</option>
                     <option>Sequential</option>
@@ -67,54 +65,54 @@
             </div>
             <div class="setting">
                 <span class="tooltipmain">Generation speed:
-                    <div class="tooltiptext">Handles how fast the map generates, the speed is in tiles per second.</div>
+                    <div class="tooltiptext">Max shows the finished map immediately. Otherwise, replay generation at this many tiles per second. Moving the slider pauses playback.</div>
                 </span>
                 <span style="gap: 0.6rem;display: flex;align-items: center;">Max 
-                    <input type="checkbox" checked id="checkbox_speed" class=better-checkbox value=@DataManager.settings[7] @onchange="args => { DataManager.InvokeSettingsChangeEvent(7, args.Value); }">
-                    <input disabled id="input_speed" type="number" max="400" min="1" value=@DataManager.settings[8] @onchange="args => { DataManager.InvokeSettingsChangeEvent(8, args.Value); }" step="1"
+                    <input type="checkbox" checked="@((bool)DataManager.settings[7])" id="checkbox_speed" aria-label="Max generation speed" class=better-checkbox @onchange="args => { DataManager.InvokeSettingsChangeEvent(7, args.Value); }">
+                    <input disabled="@((bool)DataManager.settings[7])" id="input_speed" aria-label="Generation speed" @key="inputRevision" type="number" max="400" min="1" value=@DataManager.settings[8] @onchange="SpeedChanged" step="1"
                            style="text-align: right"/>
                 </span>
             </div>
             <div class="setting">
                 <span class="tooltipmain">Seed:<div class="tooltiptext">The seed for the map generation.</div>
                 </span>
-                <input id="seed" type="text" style="text-align: right" value=@DataManager.settings[9] @oninput="args => { DataManager.InvokeSettingsChangeEvent(9, args.Value); }">
+                <input id="seed" aria-label="Seed" maxlength="256" type="text" style="text-align: right" value=@DataManager.settings[9] @oninput="args => { DataManager.InvokeSettingsChangeEvent(9, args.Value); }">
             </div>
             <div class="center-button">
                 <div class="tooltipmain">
-                    <button class="" @onclick="regenerateClick">Regenerate</button>
-                    <div class="tooltiptext">This creates the map anew.</div>
+                    <button class="" disabled="@isGenerating" @onclick="Regenerate">Regenerate</button>
+                    <div class="tooltiptext">@(WFCCore.GenerationError ?? "This creates the map anew.")</div>
                 </div>
             </div>
+
+            @if (message != null) { <div class="validation-message" role="alert">@message</div> }
         </div>
     </div>
     <div class="slider-map">
+        @if (WFCCore.GenerationError != null) { <div class="validation-message" role="alert">@WFCCore.GenerationError</div> }
         <TileMapDisplay displayWidth="91" displayHeight="91"></TileMapDisplay>
-        <input type="range" class="slider" min="1" max="100" value=@DataManager.settings[10] @oninput="args => { DataManager.InvokeSettingsChangeEvent(10, args.Value); }"/>
+        <input type="range" aria-label="Placement replay" class="slider" min="1" max="100" value=@DataManager.settings[10] @oninput="args => { DataManager.InvokeSettingsChangeEvent(10, args.Value); }"/>
     </div>
 </div>
 
-<script>
-    document.getElementById('checkbox_speed').onchange = function () {
-        document.getElementById('input_speed').disabled = this.checked;
-    }
-</script>
 
 @code {
-
-    protected override void OnInitialized()
+    void paletteClick(Guid id) { DataManager.paintingTile = DataManager.GetTileFromDb(id); DataManager.Eraser = false; }
+    bool isGenerating;
+    bool pending;
+    bool disposed;
+    string? message;
+    int inputRevision;
+    protected override void OnInitialized() { DataManager.OnDisplayChange += Refresh; DataManager.OnInputChange += Refresh; }
+    void Refresh() { if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); }); }
+    public void Dispose() { disposed = true; DataManager.OnDisplayChange -= Refresh; DataManager.OnInputChange -= Refresh; }
+    async Task TemplateChanged(ChangeEventArgs e) { if (DataManager.InvokeSettingsChangeEvent(2, e.Value)) { DataManager.InvokeSettingsChangeEvent(3,true); await Regenerate(); } }
+    async Task AlgorithmChanged(int id, ChangeEventArgs e) { if (DataManager.InvokeSettingsChangeEvent(id,e.Value)) await Regenerate(); }
+    void SpeedChanged(ChangeEventArgs e) { message = DataManager.InvokeSettingsChangeEvent(8,e.Value) ? null : "Replay speed must be between 1 and 400."; inputRevision++; }
+    async Task Regenerate()
     {
-        DataManager.Start();
+        pending = true; if (isGenerating) return; isGenerating = true;
+        try { while (pending && !disposed) { pending = false; await WFCCore.GenerateAsync(); } }
+        finally { isGenerating = false; }
     }
-
-    private void regenerateClick()
-    {
-        WFCCore.Generate();
-    }
-
-    private void paletteClick(Guid id)
-    {
-        DataManager.paintingTile = DataManager.GetTileFromDb(id);
-    }
-
 }
