@@ -1,3 +1,5 @@
 .artifacts/
+.idea/
+.docs/
 **/bin/
 **/obj/
