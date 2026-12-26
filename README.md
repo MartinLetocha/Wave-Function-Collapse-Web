@@ -2,8 +2,6 @@
 
 Draw a tile sample, inspect the four-neighbor rules it produces and watch a map grow in 20 × 20 chunks. The editor and the thesis experiments use the same C# solver.
 
-[Thesis outline (Czech)](docs/osnova-bakalarske-prace.md) · [Verification record](docs/verification.md) · [Reproduction guide](docs/experiments/algorithm-2.1.md)
-
 ## Run locally
 
 Use the .NET 10 SDK. `global.json` also allows a newer stable SDK if 10 is unavailable. The app still targets .NET 10 and needs its ASP.NET Core runtime.
@@ -62,8 +60,6 @@ dotnet run --project tests/WaveFunctionCollapseWeb.Checks -c Release -- --replay
 dotnet run --project tests/WaveFunctionCollapseWeb.Checks -c Release -- --replay-experiments wfc-experiment-bundle.json repeated-results.csv
 python scripts/summarize-experiments.py repeated-results.csv summary.csv
 ```
-
-The [local supplement](docs/experiments/WFC-thesis-reproducibility-2.1-reviewed.zip) contains the measured 2.1 sources and data, the 2.1.1 application and independent checks. Keep new timings separate from the thesis measurements and the [earlier 2.0 runs](docs/experiments/README.md).
 
 ## Sources and dependencies
 
