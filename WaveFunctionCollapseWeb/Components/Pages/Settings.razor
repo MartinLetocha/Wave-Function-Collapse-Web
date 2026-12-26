@@ -1,18 +1,30 @@
 @page "/Settings"
 @using System.Globalization
 @using WaveFunctionCollapseWeb.Algorithm
+@using WaveFunctionCollapseWeb.Data
 @using WaveFunctionCollapseWeb.Components.Display
 <PageTitle>Extra settings</PageTitle>
 
 <div class="map-preferences" @key="revision">
-<div class="setting">Tile limit at once: <span><input aria-label="Tile limit at once" type="number" min="1" max="128" value=@DataManager.settings[1] @onchange="e => Set(1,e)" step="1"/> <span class="tooltipmain">(?)
-        <div class="tooltiptext">This says how big is the maximum zoom out -> how many tiles can be shown at once. Works for both input and output.</div></span></span>
-</div>
-<div class="setting">
-    Drag sensitivity: <span><input aria-label="Drag sensitivity" type="number" min="0.1" max="100" value="@Convert.ToString(DataManager.settings[0], CultureInfo.InvariantCulture)" step=".1" @onchange="e => Set(0,e)"/> <span class="tooltipmain">(?)
-        <div class="tooltiptext">This makes the drag sensitivity different. Works for both input and output.</div></span></span>
-</div>
-
+    <label class="setting">Tile limit at once:
+        <span>
+            <input aria-label="Tile limit at once" type="number" min="1" max="@ViewportRequest.MaxSize" step="1"
+                   value="@DataManager.settings[Setting.TileLimit]" @onchange="e => Set(Setting.TileLimit, e)"/>
+            <span class="tooltipmain">(?)
+                <span class="tooltiptext">Maximum rows and columns visible when zooming out on either map.</span>
+            </span>
+        </span>
+    </label>
+    <label class="setting">Drag sensitivity:
+        <span>
+            <input aria-label="Drag sensitivity" type="number" min="0.1" max="100" step=".1"
+                   value="@Convert.ToString(DataManager.settings[Setting.DragSensitivity], CultureInfo.InvariantCulture)"
+                   @onchange="e => Set(Setting.DragSensitivity, e)"/>
+            <span class="tooltipmain">(?)
+                <span class="tooltiptext">Lower values move the map farther for the same drag. At 8, dragging one tile pans one cell.</span>
+            </span>
+        </span>
+    </label>
 </div>
 <div class="toolbar">
     <button @onclick="() => DataManager.Eraser = !DataManager.Eraser" aria-pressed="@DataManager.Eraser">@(DataManager.Eraser ? "Eraser on" : "Eraser off")</button>
@@ -54,7 +66,8 @@
     }
     void Set(int id, ChangeEventArgs e)
     {
-        error = DataManager.InvokeSettingsChangeEvent(id,e.Value) ? null : id == 1 ? "Enter a whole number from 1 to 128." : "Enter a sensitivity from 0.1 to 100.";
+        error = DataManager.TrySetSetting(id, e.Value) ? null :
+            id == Setting.TileLimit ? "Enter a whole number from 1 to 128." : "Enter a sensitivity from 0.1 to 100.";
         revision++;
     }
 }

@@ -64,7 +64,11 @@ h4, h5 {
     border-bottom: 1px solid black;
 }
 
-.rules-table tbody th {
+.rules-table th[rowspan], .rules-table tbody th {
+    position: sticky;
+    left: 0;
+    background: white;
+    min-width: 7.5rem;
     text-align: left;
 }
 

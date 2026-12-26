@@ -11,10 +11,13 @@ if (args.Length > 0)
 {
     if (args.Length != 3 || args[0] is not ("--replay-experiments" or "--replay-study"))
         throw new ArgumentException("Usage: --replay-experiments bundle.json results.csv, or --replay-study bundle.json results.csv");
-    using var bundle = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(args[1]));
+    using var bundle = JsonDocument.Parse(await File.ReadAllTextAsync(args[1]));
     var root = bundle.RootElement;
-    if (root.GetProperty("AlgorithmVersion").GetString() != WaveFunctionCollapseWeb.Algorithm.WFCCore.AlgorithmVersion)
-        throw new ArgumentException("The experiment bundle uses a different algorithm version.");
+    var version = root.GetProperty("AlgorithmVersion").GetString();
+    if (version is not (InfiniteMapGenerator.AlgorithmVersion or "2.1.1"))
+        throw new ArgumentException("Replay this experiment with the original solver version.");
+    if (version != InfiniteMapGenerator.AlgorithmVersion)
+        Console.Error.WriteLine($"Replaying {version} on {InfiniteMapGenerator.AlgorithmVersion}. Keep cost measurements separate.");
     if (!Version.TryParse(root.GetProperty("Runtime").GetString(), out var runtime) || runtime.Major != Environment.Version.Major)
         throw new ArgumentException("Replay experiments with the same .NET major version used by the bundle.");
     if (args[0] == "--replay-study")
@@ -48,6 +51,7 @@ var terrain = Pattern(grass, grass, sand, sand, water, water);
 var checkerboard = Pattern(grass, water);
 int passed = 0;
 var timer = Stopwatch.StartNew();
+passed += SeedChecks.Run();
 
 Check("concurrent startup initializes the catalog and settings once", () =>
 {
@@ -59,43 +63,32 @@ Check("concurrent startup initializes the catalog and settings once", () =>
 
 Check("HTML settings are typed, validated, and committed before notification", () =>
 {
-    int intEvents = 0;
-    int doubleEvents = 0;
-    void OnInt(int id, int value)
-    {
-        intEvents++;
-        Assert(Equals(DataManager.settings[id], value), "Listener saw the previous setting.");
-    }
-    void OnDouble(int id, double value)
-    {
-        doubleEvents++;
-        Assert(Equals(DataManager.settings[id], value), "Listener saw the previous setting.");
-    }
-    DataManager.OnSettingChangeInt += OnInt;
-    DataManager.OnSettingChangeDouble += OnDouble;
+    var changes = new List<(int Id, object Value)>();
+    void Record(int id) => changes.Add((id, DataManager.settings[id]));
+    DataManager.SettingChanged += Record;
     try
     {
-        DataManager.InvokeSettingsChangeEvent(0, "2.5");
-        DataManager.InvokeSettingsChangeEvent(1, "30");
-        Assert(doubleEvents == 1 && intEvents == 1, "HTML strings were sent to the wrong listeners.");
+        DataManager.TrySetSetting(Setting.DragSensitivity, "2.5");
+        DataManager.TrySetSetting(Setting.TileLimit, "30");
+        Assert(changes.SequenceEqual([(Setting.DragSensitivity, (object)2.5), (Setting.TileLimit, 30)]),
+            "The listener must see the typed values after each update.");
         foreach (var invalid in new string?[] { null, "", "not a number", "0", "-1", "NaN", "Infinity" })
         {
-            DataManager.InvokeSettingsChangeEvent(0, invalid);
-            DataManager.InvokeSettingsChangeEvent(1, invalid);
+            DataManager.TrySetSetting(Setting.DragSensitivity, invalid);
+            DataManager.TrySetSetting(Setting.TileLimit, invalid);
         }
-        Assert(doubleEvents == 1 && intEvents == 1, "Invalid settings were accepted.");
-        DataManager.InvokeSettingsChangeEvent(8, "401");
-        Assert(Equals(DataManager.settings[8], 10), "Out-of-range generation speed was accepted.");
-        DataManager.InvokeSettingsChangeEvent(3, "false");
-        Assert(!WFCCore.UseInput && Equals(DataManager.settings[3], false), "Boolean setting was not forwarded.");
+        Assert(changes.Count == 2, "Invalid settings were accepted.");
+        DataManager.TrySetSetting(Setting.Speed, "401");
+        Assert(Equals(DataManager.settings[Setting.Speed], 10), "Out-of-range generation speed was accepted.");
+        DataManager.TrySetSetting(Setting.UseInput, "false");
+        Assert(!WFCCore.UseInput && Equals(DataManager.settings[Setting.UseInput], false), "Boolean setting was not forwarded.");
     }
     finally
     {
-        DataManager.OnSettingChangeInt -= OnInt;
-        DataManager.OnSettingChangeDouble -= OnDouble;
-        DataManager.InvokeSettingsChangeEvent(0, 8.0);
-        DataManager.InvokeSettingsChangeEvent(1, 20);
-        DataManager.InvokeSettingsChangeEvent(3, true);
+        DataManager.SettingChanged -= Record;
+        DataManager.TrySetSetting(Setting.DragSensitivity, 8.0);
+        DataManager.TrySetSetting(Setting.TileLimit, 20);
+        DataManager.TrySetSetting(Setting.UseInput, true);
     }
 });
 
@@ -208,7 +201,7 @@ Check("coordinate extremes do not wrap", () =>
 
 await CheckAsync("serialized requests, viewport snapshots, and regeneration", async () =>
 {
-    WFCCore.ChangeInputTiles(uniform);
+    DataManager.InputTiles = new(uniform);
     DataManager.widthOutput = 12;
     DataManager.heightOutput = 12;
     await WFCCore.GenerateAsync();
@@ -220,23 +213,25 @@ await CheckAsync("serialized requests, viewport snapshots, and regeneration", as
     Assert(DataManager.GetTileCount() == 1600, "Concurrent requests lost or duplicated output.");
     Assert(DataManager.GetOutputViewport(-1, -1, 4, 3).Count == 11, "Viewport snapshot has incorrect coverage.");
 
-    var newInput = Pattern(water, water);
-    WFCCore.ChangeInputTiles(newInput);
-    newInput.Clear();
+    DataManager.InputTiles.Clear();
+    foreach (var (position, tile) in Pattern(water, water))
+        DataManager.InputTiles[position] = tile;
     await WFCCore.CheckOutputChangeAsync(40, 0, 20, 20);
-    Assert(DataManager.GetOutputViewport(40, 0, 20, 20).Values.All(t => t == grass), "Editing input changed an existing world's rules.");
+    var extension = DataManager.GetOutputViewport(40, 0, 20, 20);
+    Assert(extension.Count == 400 && extension.Values.All(t => t == grass),
+        "Editing the sample must leave all 400 tiles of the next chunk under the original rules.");
     DataManager.offsetXOutput = -40;
     DataManager.offsetYOutput = -40;
     await WFCCore.GenerateAsync();
     Assert(DataManager.GetTileCount() == 400, "Regenerate retained stale chunks.");
     var viewport = DataManager.GetOutputViewport(-40, -40, 12, 12);
-    Assert(viewport.Count == 144 && viewport.Values.All(t => t == water), "Regeneration ignored current viewport or copied input.");
+    Assert(viewport.Count == 144 && DataManager.OutputTiles.Values.All(t => t == water),
+        "Regeneration did not use the edited sample at the current viewport.");
 
-    WFCCore.ChangeInputTiles(new());
+    DataManager.InputTiles.Clear();
     await WFCCore.GenerateAsync();
     Assert(DataManager.GetTileCount() == 0 && WFCCore.GenerationError != null, "Empty regeneration left stale output or no feedback.");
 
-    WFCCore.ChangeInputTiles(uniform);
     WFCCore.UseInput = false;
     await WFCCore.GenerateAsync();
     Assert(WFCCore.HasGeneratedMap && WFCCore.GenerationError == null && DataManager.GetTileCount() == 400,
@@ -276,10 +271,10 @@ Check("slider seeks the actual history without changing completed tiles", () =>
 {
     var map = new InfiniteMapGenerator(terrain, "replay");
     var first = map.EnsureViewport(0, 0, 20, 20);
-    DataManager.UpdateOutputTiles(first.Tiles, reset: true, history: first.History);
+    DataManager.RecordPlacements(first.History, reset: true);
     foreach (int value in new[] { 1, 50, 100, 25, 99, 1, 100 })
     {
-        DataManager.InvokeSettingsChangeEvent(10, value.ToString());
+        DataManager.TrySetSetting(Setting.Replay, value.ToString());
         int count = first.History.Count * (value - 1) / 99;
         var expected = first.History.Take(count).ToDictionary(t => t.Position, t => t.TileId);
         var visible = DataManager.GetOutputViewport(0, 0, 20, 20);
@@ -289,13 +284,13 @@ Check("slider seeks the actual history without changing completed tiles", () =>
     }
 
     var extension = map.EnsureViewport(-20, 0, 20, 20);
-    DataManager.UpdateOutputTiles(extension.Tiles, history: extension.History);
-    DataManager.InvokeSettingsChangeEvent(10, "51");
+    DataManager.RecordPlacements(extension.History);
+    DataManager.TrySetSetting(Setting.Replay, "51");
     var extendedExpected = first.History.Take(400 * 50 / 99)
         .Concat(extension.History.Take(400 * 50 / 99)).ToDictionary(t => t.Position, t => t.TileId);
     var extendedVisible = DataManager.GetOutputViewport(-20, 0, 40, 20);
     Assert(extendedVisible.Count == extendedExpected.Count && extendedExpected.All(t => extendedVisible[t.Key] == t.Value), "Chunks did not replay their recorded order at the same percentage.");
-    DataManager.InvokeSettingsChangeEvent(10, "100");
+    DataManager.TrySetSetting(Setting.Replay, "100");
     Assert(DataManager.GetOutputViewport(-20, 0, 40, 20).Count == 800, "Forward replay failed to restore extended map.");
 });
 
@@ -303,19 +298,19 @@ Check("new chunks preserve the selected progress and existing replay", () =>
 {
     var map = new InfiniteMapGenerator(terrain, "pan-during-replay");
     var first = map.EnsureViewport(0, 0, 20, 20);
-    DataManager.UpdateOutputTiles(first.Tiles, reset: true, history: first.History);
-    DataManager.InvokeSettingsChangeEvent(10, "50");
+    DataManager.RecordPlacements(first.History, reset: true);
+    DataManager.TrySetSetting(Setting.Replay, "50");
     var before = DataManager.GetOutputViewport(0, 0, 20, 20);
     Assert(before.Count == 197, "Fixture must start halfway through a chunk.");
 
     // Simulate a pan/zoom revealing chunks on all sides, including negatives.
     // Publishing them after a seek also covers generation completing mid-scrub.
     var extension = map.EnsureViewport(-20, -20, 60, 60);
-    DataManager.UpdateOutputTiles(extension.Tiles, history: extension.History);
+    DataManager.RecordPlacements(extension.History);
     var after = DataManager.GetOutputViewport(0, 0, 20, 20);
     Assert(after.Count == before.Count && before.All(t => after.TryGetValue(t.Key, out var id) && id == t.Value),
         "Exploration advanced the previously visible generation history.");
-    Assert(DataManager.OutputTimeValue == 50 && Equals(DataManager.settings[10], 50), "Exploration moved the slider.");
+    Assert(DataManager.OutputTimeValue == 50 && Equals(DataManager.settings[Setting.Replay], 50), "Exploration moved the slider.");
     foreach (var chunk in extension.History.GroupBy(t => (InfiniteMapGenerator.ChunkCoordinate(t.Position.X), InfiniteMapGenerator.ChunkCoordinate(t.Position.Y))))
     {
         var expected = chunk.Take(197).ToDictionary(t => t.Position, t => t.TileId);
@@ -325,45 +320,45 @@ Check("new chunks preserve the selected progress and existing replay", () =>
     }
     Assert(DataManager.GenerationStepCount == 3600 && DataManager.VisibleGenerationStepCount == 9 * 197,
         "Pan/zoom produced incomplete history or incorrect progress.");
-    DataManager.InvokeSettingsChangeEvent(10, "1");
+    DataManager.TrySetSetting(Setting.Replay, "1");
     Assert(DataManager.GetOutputViewport(-20, -20, 60, 60).Count == 0, "Rewind did not clear all chunks.");
-    DataManager.InvokeSettingsChangeEvent(10, "50");
+    DataManager.TrySetSetting(Setting.Replay, "50");
     var restored = DataManager.GetOutputViewport(0, 0, 20, 20);
     Assert(restored.Count == before.Count && before.All(t => restored[t.Key] == t.Value), "Revisiting the same percentage changed existing tiles.");
-    DataManager.InvokeSettingsChangeEvent(10, "100");
+    DataManager.TrySetSetting(Setting.Replay, "100");
     Assert(DataManager.GetOutputViewport(-20, -20, 60, 60).Count == 3600, "Full replay left holes in generated chunks.");
 });
 
 await CheckAsync("exploration works during replay and regeneration resets its timeline", async () =>
 {
-    WFCCore.ChangeInputTiles(terrain);
+    DataManager.InputTiles = new(terrain);
     DataManager.offsetXOutput = 0;
     DataManager.offsetYOutput = 0;
     await WFCCore.GenerateAsync();
-    DataManager.InvokeSettingsChangeEvent(10, "50");
+    DataManager.TrySetSetting(Setting.Replay, "50");
     var beforePan = DataManager.GetOutputViewport(0, 0, 20, 20);
     await WFCCore.CheckOutputChangeAsync(-20, 0, 20, 20);
     var afterPan = DataManager.GetOutputViewport(0, 0, 20, 20);
     Assert(DataManager.GenerationStepCount == 800 && DataManager.GetOutputViewport(-20, 0, 20, 20).Count == 197,
         "Panning during replay did not generate and rewind the new chunk.");
     Assert(beforePan.Count == afterPan.Count && beforePan.All(t => afterPan[t.Key] == t.Value), "Panning changed existing replay tiles.");
-    DataManager.InvokeSettingsChangeEvent(10, "1");
+    DataManager.TrySetSetting(Setting.Replay, "1");
     await WFCCore.CheckOutputChangeAsync(40, 0, 20, 20);
     Assert(DataManager.GenerationStepCount == 1200 && DataManager.VisibleGenerationStepCount == 0,
         "Exploring at the start should generate history without revealing future tiles.");
-    DataManager.InvokeSettingsChangeEvent(10, "100");
+    DataManager.TrySetSetting(Setting.Replay, "100");
     Assert(DataManager.GenerationStepCount == 1200 && DataManager.GetOutputViewport(40, 0, 20, 20).Count == 400,
         "Returning to the end did not reveal the completed map.");
-    DataManager.InvokeSettingsChangeEvent(10, "35");
-    WFCCore.ChangeInputTiles(Pattern(water, water));
+    DataManager.TrySetSetting(Setting.Replay, "35");
+    DataManager.InputTiles = Pattern(water, water);
     await WFCCore.GenerateAsync();
-    Assert(DataManager.OutputTimeValue == 100 && Equals(DataManager.settings[10], 100), "Regenerate did not reset the slider.");
+    Assert(DataManager.OutputTimeValue == 100 && Equals(DataManager.settings[Setting.Replay], 100), "Regenerate did not reset the slider.");
     Assert(DataManager.GenerationStepCount == 400 && DataManager.VisibleGenerationStepCount == 400,
         "Regenerate retained previous history.");
     Assert(DataManager.GetOutputViewport(0, 0, 20, 20).Values.All(t => t == water), "Regenerate retained previous tiles.");
-    DataManager.InvokeSettingsChangeEvent(10, "1");
+    DataManager.TrySetSetting(Setting.Replay, "1");
     Assert(DataManager.GetOutputViewport(-20, 0, 40, 20).Count == 0, "Rewinding new generation revealed the old map.");
-    DataManager.InvokeSettingsChangeEvent(10, "100");
+    DataManager.TrySetSetting(Setting.Replay, "100");
 });
 
 Check("collapse strategies choose row order or random cells", () =>
@@ -436,7 +431,7 @@ Check("weighted choices follow frequencies while respecting hard neighbor rules"
 await CheckAsync("templates load editable inputs and restore the previous drawing", async () =>
 {
     var manual = new Dictionary<(int, int), Guid> { [(3, -2)] = DataManager.tilePalette[0] };
-    DataManager.viewTiles = new(manual);
+    DataManager.InputTiles = new(manual);
     DataManager.width = DataManager.height = 11;
     DataManager.offsetX = 3; DataManager.offsetY = -2;
     var originalPalette = DataManager.tilePalette.ToArray();
@@ -444,8 +439,8 @@ await CheckAsync("templates load editable inputs and restore the previous drawin
     WFCCore.UseInput = true;
     foreach (string name in InputTemplates.Names.Where(n => n != "None"))
     {
-        DataManager.InvokeSettingsChangeEvent(2, name);
-        var sample = DataManager.viewTiles.ToDictionary();
+        DataManager.TrySetSetting(Setting.Template, name);
+        var sample = DataManager.InputTiles.ToDictionary();
         Assert(sample.Count == 64 && DataManager.offsetX == 0 && DataManager.offsetY == 0, "Template was not framed and fully loaded.");
         foreach (var instruction in Enum.GetValues<TileInstructionMode>())
         foreach (var collapse in Enum.GetValues<CollapseStrategy>())
@@ -457,9 +452,20 @@ await CheckAsync("templates load editable inputs and restore the previous drawin
         }
         foreach (var instruction in Enum.GetValues<TileInstructionMode>())
         {
-            var biomes = RuleConfiguration.SnapshotBiomes();
+            // Match the application's learned-input path: project catalogue
+            // biomes onto the tiles actually present in this template.
+            var biomes = RuleConfiguration.BiomesForSample(sample.Values);
             var map = new InfiniteMapGenerator(sample, "template-biomes", new GenerationOptions(instruction), biomes);
-            Fill(map, 0, 0, 40, 40);
+            if (name == "River" && instruction == TileInstructionMode.Directional)
+            {
+                // Initial biome constraints conflict before any random choice.
+                var failed = map.EnsureViewport(0, 0, 40, 40);
+                Assert(failed.Error?.Contains("chunk (0, 0)", StringComparison.Ordinal) == true &&
+                    map.Tiles.Count == 0 && failed.Tiles.Count == 0 && failed.History.Count == 0 &&
+                    map.Statistics.FailedChunks == 4 && map.Statistics.Attempts == 4 && map.Statistics.Decisions == 0,
+                    "Directional River biome failure was hidden, changed its budget, or published partial cells.");
+            }
+            else Fill(map, 0, 0, 40, 40);
             if (instruction == TileInstructionMode.Directional) ValidateDirectional(map.Tiles, sample);
             else ValidateAdjacency(map.Tiles, sample);
             foreach (var (position, tile) in map.Tiles)
@@ -467,10 +473,10 @@ await CheckAsync("templates load editable inputs and restore the previous drawin
         }
         await WFCCore.GenerateAsync();
         Assert(DataManager.GetTileCount() == 400 && WFCCore.GenerationError == null, $"Template {name} was not forwarded to generation.");
-        DataManager.viewTiles[(0, 0)] = DataManager.tilePalette[^1]; // Editing must not mutate the saved template.
+        DataManager.InputTiles[(0, 0)] = DataManager.tilePalette[^1]; // Editing must not mutate the saved template.
     }
-    DataManager.InvokeSettingsChangeEvent(2, "None");
-    Assert(DataManager.viewTiles.Count == 1 && DataManager.viewTiles[(3, -2)] == manual[(3, -2)] && DataManager.width == 11 && DataManager.offsetX == 3 && DataManager.offsetY == -2,
+    DataManager.TrySetSetting(Setting.Template, "None");
+    Assert(DataManager.InputTiles.Count == 1 && DataManager.InputTiles[(3, -2)] == manual[(3, -2)] && DataManager.width == 11 && DataManager.offsetX == 3 && DataManager.offsetY == -2,
         "Choosing None did not restore the previous drawing and viewport.");
     Assert(originalPalette.SequenceEqual(DataManager.tilePalette), "Choosing None did not restore the palette.");
 });
@@ -496,7 +502,7 @@ Check("biomes use coarse WFC adjacency and restrict each region's tiles", () =>
 Check("playback speed counts tiles and manual scrubbing pauses it", () =>
 {
     var generated = new InfiniteMapGenerator(terrain, "speed").EnsureViewport(0, 0, 20, 20);
-    DataManager.UpdateOutputTiles(generated.Tiles, reset: true, history: generated.History);
+    DataManager.RecordPlacements(generated.History, reset: true);
     DataManager.BeginPlayback();
     Assert(DataManager.GetTileCount() == 400 && DataManager.VisibleGenerationStepCount == 0, "Animation delayed computation or started with visible future tiles.");
     DataManager.AdvancePlayback(TimeSpan.FromSeconds(0.2), 10);
@@ -511,32 +517,32 @@ Check("playback speed counts tiles and manual scrubbing pauses it", () =>
 
 await CheckAsync("main-page settings select generation modes and cancel stale playback", async () =>
 {
-    DataManager.InvokeSettingsChangeEvent(2, "Coast");
-    DataManager.InvokeSettingsChangeEvent(5, "Directional");
-    DataManager.InvokeSettingsChangeEvent(6, "Sequential");
-    DataManager.InvokeSettingsChangeEvent(7, false);
-    DataManager.InvokeSettingsChangeEvent(8, 400);
+    DataManager.TrySetSetting(Setting.Template, "Coast");
+    DataManager.TrySetSetting(Setting.Instructions, "Directional");
+    DataManager.TrySetSetting(Setting.Collapse, "Sequential");
+    DataManager.TrySetSetting(Setting.MaxSpeed, false);
+    DataManager.TrySetSetting(Setting.Speed, 400);
     await WFCCore.GenerateAsync();
     Assert(DataManager.GetTileCount() == 400 && DataManager.VisibleGenerationStepCount < 400, "Slow mode must compute the complete map immediately.");
     await Task.Delay(150);
     Assert(DataManager.VisibleGenerationStepCount > 0, "Automatic replay never advanced.");
-    DataManager.InvokeSettingsChangeEvent(10, 25);
+    DataManager.TrySetSetting(Setting.Replay, 25);
     int paused = DataManager.VisibleGenerationStepCount;
     await Task.Delay(100);
     Assert(DataManager.VisibleGenerationStepCount == paused, "The timer overwrote a manual slider position.");
-    DataManager.InvokeSettingsChangeEvent(7, true);
+    DataManager.TrySetSetting(Setting.MaxSpeed, true);
     Assert(DataManager.VisibleGenerationStepCount == 400, "Max did not reveal the finished map.");
-    ValidateDirectional(DataManager.GetOutputViewport(0, 0, 20, 20), DataManager.viewTiles);
-    DataManager.InvokeSettingsChangeEvent(3, false);
-    DataManager.InvokeSettingsChangeEvent(4, true);
-    DataManager.InvokeSettingsChangeEvent(5, "Weight");
+    ValidateDirectional(DataManager.GetOutputViewport(0, 0, 20, 20), DataManager.InputTiles);
+    DataManager.TrySetSetting(Setting.UseInput, false);
+    DataManager.TrySetSetting(Setting.Biomes, true);
+    DataManager.TrySetSetting(Setting.Instructions, "Weight");
     await WFCCore.GenerateAsync();
     Assert(WFCCore.GenerationError == null && DataManager.GetTileCount() == 400, "Biome configuration was not wired into generation without input.");
-    DataManager.InvokeSettingsChangeEvent(4, false);
-    DataManager.InvokeSettingsChangeEvent(3, true);
-    DataManager.InvokeSettingsChangeEvent(5, "Tile by tile");
-    DataManager.InvokeSettingsChangeEvent(6, "Entropy");
-    DataManager.InvokeSettingsChangeEvent(2, "None");
+    DataManager.TrySetSetting(Setting.Biomes, false);
+    DataManager.TrySetSetting(Setting.UseInput, true);
+    DataManager.TrySetSetting(Setting.Instructions, "Tile by tile");
+    DataManager.TrySetSetting(Setting.Collapse, "Entropy");
+    DataManager.TrySetSetting(Setting.Template, "None");
 });
 
 await CheckAsync("configured rules work without input and are frozen until regeneration", async () =>
@@ -567,6 +573,7 @@ await CheckAsync("configured rules work without input and are frozen until regen
 });
 
 passed += await ThesisChecks.RunAsync();
+passed += await WorkspaceChecks.RunAsync();
 passed += await StudyChecks.RunAsync();
 Console.WriteLine($"Passed {passed} checks in {timer.ElapsedMilliseconds} ms.");
 

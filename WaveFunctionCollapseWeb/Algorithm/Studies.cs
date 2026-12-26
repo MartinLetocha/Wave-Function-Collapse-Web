@@ -23,7 +23,7 @@ public sealed record StudyResult(StudyCase Case, int ExecutionIndex, string Inpu
 /// <summary>The thesis study protocol, shared by the Experiments page and command-line runner.</summary>
 public static class Studies
 {
-    public const string CsvHeader = "study,execution_index,fixture,input_hash,mode,collapse,recovery,backtrack_limit,seed,repeat,size,route,route_json,complete,timed_out,milliseconds,allocated_bytes,cached_tiles,expected_tiles,attempts,contradictions,backtracks,failed_chunks,internal_edges,internal_violations,boundary_edges,boundary_violations,expected_boundary_edges,preserved_tile_checks,changed_published_tiles,output_hash,error";
+    public const string CsvHeader = "algorithm_version,runtime,study,execution_index,fixture,input_hash,mode,collapse,recovery,backtrack_limit,seed,repeat,size,route,route_json,complete,timed_out,milliseconds,allocated_bytes,cached_tiles,expected_tiles,attempts,contradictions,backtracks,failed_chunks,internal_edges,internal_violations,boundary_edges,boundary_violations,expected_boundary_edges,preserved_tile_checks,changed_published_tiles,output_hash,error";
 
     public static string Name(StudyPreset preset) => preset switch
     {
@@ -44,14 +44,17 @@ public static class Studies
         return plan;
     }
 
-    private static void Validate(StudyPlan plan, StudyPreset preset)
+    internal static void Validate(StudyPlan plan, StudyPreset preset)
     {
         if (plan.ProtocolVersion != "1.0.0" || plan.Seeds is < 1 or > 100 ||
             plan.RecoveryRepeats != 3 || plan.SecondsPerRun != 10)
             throw new ArgumentException("Use protocol 1.0.0, 1–100 seeds, three recovery repetitions and a ten-second run limit.");
+        if (plan.Fixtures == null || plan.Fixtures.Any(f => f == null))
+            throw new ArgumentException("The study plan is missing its input fixtures.");
         var fixtures = plan.Fixtures.Where(f => f.Study == Name(preset)).ToArray();
         if (fixtures.Length is < 1 or > 5 || fixtures.Select(f => f.Name).Distinct().Count() != fixtures.Length ||
-            fixtures.Any(f => f.Cells.Length is < 1 or > 10000 ||
+            fixtures.Any(f => string.IsNullOrWhiteSpace(f.Name) || f.Cells is not { Length: >= 1 and <= 10000 } ||
+                f.Cells.Any(c => c == null) ||
                 f.Cells.Select(c => (c.X, c.Y)).Distinct().Count() != f.Cells.Length))
             throw new ArgumentException("A study needs 1–5 named inputs with nonempty, distinct cell positions.");
     }
@@ -100,12 +103,7 @@ public static class Studies
                 }
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { }
             }
-            var random = new Random(unchecked(plan.ExecutionOrderSeed + (preset == StudyPreset.ChunkBoundaries ? 1 : 0)));
-            for (int i = cases.Count - 1; i > 0; i--)
-            {
-                int j = random.Next(i + 1);
-                (cases[i], cases[j]) = (cases[j], cases[i]);
-            }
+            Shuffle(cases, unchecked(plan.ExecutionOrderSeed + (preset == StudyPreset.ChunkBoundaries ? 1 : 0)));
             var results = new List<StudyResult>(cases.Count);
             foreach (var c in cases)
             {
@@ -119,7 +117,7 @@ public static class Studies
         }, cancellation);
     }
 
-    private static StudyResult Execute(StudyCase c, int index, string inputHash, Dictionary<(int, int), Guid> sample,
+    internal static StudyResult Execute(StudyCase c, int index, string inputHash, Dictionary<(int, int), Guid> sample,
         HashSet<(Guid A, Guid B, int Direction)> pairs, int seconds, CancellationToken cancellation)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -159,8 +157,7 @@ public static class Studies
             if (timeout) break;
         }
         var edges = MeasureEdges(map.Tiles, pairs, c.Mode);
-        string outputHash = Hash(Encoding.UTF8.GetBytes(string.Join('\n', map.Tiles.OrderBy(p => p.Key.Y).ThenBy(p => p.Key.X)
-            .Select(p => $"{p.Key.X},{p.Key.Y},{p.Value:D}"))));
+        string outputHash = MapHash(map.Tiles);
         cancellation.ThrowIfCancellationRequested();
         if (deadline.IsCancellationRequested) { timeout = true; error ??= "Ten-second per-run wall-clock timeout."; }
         return new(c, index, inputHash, error == null && !timeout && map.Tiles.Count == c.Size * c.Size, timeout,
@@ -169,23 +166,43 @@ public static class Studies
             checks, changed.Count, outputHash, error);
     }
 
-    private static StudyRequest[] Route(int size, string name)
+    internal static void Shuffle(List<StudyCase> cases, int seed)
     {
-        int start = name == "origin-last" ? -20 : 0;
+        var random = new Random(seed);
+        for (int i = cases.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            (cases[i], cases[j]) = (cases[j], cases[i]);
+        }
+    }
+
+    internal static StudyRequest[] Route(int size, string name)
+    {
+        int start = name is "origin-last" or "centered-row-major" or "centered-reverse-row-major" ? -20 : 0;
         var cells = (from y in Enumerable.Range(0, size / 20) from x in Enumerable.Range(0, size / 20)
             select new StudyRequest(start + x * 20, start + y * 20)).ToList();
-        if (name == "reverse-row-major") cells.Reverse();
-        if (name == "origin-last") { cells.Remove(new(0, 0)); cells.Add(new(0, 0)); }
+        if (name is "reverse-row-major" or "centered-reverse-row-major") cells.Reverse();
+        if (name == "origin-last")
+        {
+            cells.Remove(new(0, 0));
+            cells.Add(new(0, 0));
+        }
         return cells.ToArray();
     }
 
-    private static HashSet<(Guid A, Guid B, int Direction)> ExtractPairs(Dictionary<(int X, int Y), Guid> cells)
+    internal static HashSet<(Guid A, Guid B, int Direction)> ExtractPairs(Dictionary<(int X, int Y), Guid> cells)
     {
         var pairs = new HashSet<(Guid, Guid, int)>();
         (int X, int Y)[] directions = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-        foreach (var p in cells) for (int d = 0; d < directions.Length; d++)
-            if (cells.TryGetValue((p.Key.X + directions[d].X, p.Key.Y + directions[d].Y), out var neighbor))
+        foreach (var p in cells)
+        for (int d = 0; d < directions.Length; d++)
+        {
+            long x = (long)p.Key.X + directions[d].X;
+            long y = (long)p.Key.Y + directions[d].Y;
+            if (x is >= int.MinValue and <= int.MaxValue && y is >= int.MinValue and <= int.MaxValue &&
+                cells.TryGetValue(((int)x, (int)y), out var neighbor))
                 pairs.Add((p.Value, neighbor, d));
+        }
         return pairs;
     }
 
@@ -194,9 +211,11 @@ public static class Studies
     {
         int inner = 0, innerBad = 0, border = 0, borderBad = 0;
         var pooled = pairs.Select(p => (p.A, p.B)).ToHashSet();
+        (int X, int Y, int Direction)[] edges = [(1, 0, 1), (0, 1, 3)];
         foreach (var p in cells)
-        foreach (var (dx, dy, direction) in new[] { (1, 0, 1), (0, 1, 3) })
+        foreach (var (dx, dy, direction) in edges)
         {
+            if (p.Key.X > int.MaxValue - dx || p.Key.Y > int.MaxValue - dy) continue;
             var q = (X: p.Key.X + dx, Y: p.Key.Y + dy);
             if (!cells.TryGetValue(q, out var neighbor)) continue;
             bool valid = mode == TileInstructionMode.Directional
@@ -237,7 +256,7 @@ public static class Studies
         foreach (var r in results)
         {
             var c = r.Case;
-            object?[] row = [c.Study, r.ExecutionIndex, c.Fixture, r.InputHash, c.Mode, "Entropy", c.Recovery, c.Limit,
+            object?[] row = [InfiniteMapGenerator.AlgorithmVersion, Environment.Version, c.Study, r.ExecutionIndex, c.Fixture, r.InputHash, c.Mode, "Entropy", c.Recovery, c.Limit,
                 $"experiment-{c.Seed:D6}", c.Repeat, c.Size, c.Route, JsonSerializer.Serialize(c.Requests), r.Complete,
                 r.TimedOut, r.Milliseconds, r.AllocatedBytes, r.CachedTiles, c.Size * c.Size, r.Attempts, r.Contradictions,
                 r.Backtracks, r.FailedChunks, r.Edges.Internal, r.Edges.InternalInvalid, r.Edges.Boundary, r.Edges.BoundaryInvalid,
@@ -245,6 +264,13 @@ public static class Studies
             csv.AppendLine(string.Join(',', row.Select(Escape)));
         }
         return csv.ToString();
+    }
+
+    internal static string MapHash(IReadOnlyDictionary<(int X, int Y), Guid> tiles)
+    {
+        var rows = tiles.OrderBy(p => p.Key.Y).ThenBy(p => p.Key.X)
+            .Select(p => FormattableString.Invariant($"{p.Key.X},{p.Key.Y},{p.Value:D}"));
+        return Hash(Encoding.UTF8.GetBytes(string.Join('\n', rows)));
     }
 
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

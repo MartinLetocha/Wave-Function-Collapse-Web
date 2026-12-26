@@ -1,4 +1,5 @@
 @using WaveFunctionCollapseWeb.Algorithm
+@using WaveFunctionCollapseWeb.Data
 @using WaveFunctionCollapseWeb.Models
 @implements IDisposable
 @{ var rules = CurrentRules(); }
@@ -6,43 +7,109 @@
     <summary>Rule inspector and input diagnostics</summary>
     <p class="help">@(WFCCore.UseInput ? "These rules are learned from the current drawing." : "These are the configured rules for the active tile set.") Changes apply to the next generation.</p>
     @foreach (var warning in Warnings(rules)) { <p class="notice" role="status">@warning</p> }
-    <div class="table-scroll"><table><thead><tr><th>Tile</th><th>Initial weight</th><th>Any side</th><th>Left</th><th>Right</th><th>Up</th><th>Down</th><th>Neighbor weights</th></tr></thead><tbody>
-    @foreach (var rule in rules)
-    {
-        <tr><th>@Name(rule.ID)</th><td>@rule.Weight</td><td>@Names(rule.AllowedNeighbors)</td>@foreach (var direction in rule.AllowedNeighborsDirectional) { <td>@Names(direction)</td> }<td>@string.Join(", ", rule.AllowedNeighborsWeighted.Select(p => $"{Name(p.Item1)}: {p.Item2:G4}"))</td></tr>
-    }
-    </tbody></table></div>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tile</th><th>Initial weight</th><th>Any side</th>
+                    <th>Left</th><th>Right</th><th>Up</th><th>Down</th><th>Neighbor weights</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var rule in rules)
+            {
+                <tr>
+                    <th>@Name(rule.ID)</th>
+                    <td>@rule.Weight</td>
+                    <td>@Names(rule.AllowedNeighbors)</td>
+                    @foreach (var direction in rule.AllowedNeighborsDirectional)
+                    {
+                        <td>@Names(direction)</td>
+                    }
+                    <td>@string.Join(", ", rule.AllowedNeighborsWeighted.Select(p => $"{Name(p.Item1)}: {p.Item2:G4}"))</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 </details>
+
 @code {
-    protected override void OnInitialized() { DataManager.OnDisplayChange += Refresh; DataManager.OnInputChange += Refresh; DataManager.OnEditorChange += Refresh; DataManager.OnSettingChangeBool += SettingChanged; DataManager.OnSettingChangeString += StringChanged; }
-    void Refresh() => _ = InvokeAsync(StateHasChanged);
-    void SettingChanged(int id, bool value) => Refresh();
-    void StringChanged(int id, string value) => Refresh();
-    public void Dispose() { DataManager.OnDisplayChange -= Refresh; DataManager.OnInputChange -= Refresh; DataManager.OnEditorChange -= Refresh; DataManager.OnSettingChangeBool -= SettingChanged; DataManager.OnSettingChangeString -= StringChanged; }
-    string Name(Guid id) => DataManager.TryGetTileFromDb(id,out var tile) ? tile.Name : "Unknown tile";
-    string Names(IEnumerable<Guid> ids) { var names = ids.Select(Name).ToArray(); return names.Length == 0 ? "None" : string.Join(", ",names); }
-    RuleTile[] CurrentRules() => WFCCore.UseInput
-        ? new InfiniteMapGenerator(DataManager.viewTiles, "inspection").DescribeRules()
-        : RuleConfiguration.SnapshotTiles(WFCCore.Biomes ? RuleConfiguration.SnapshotBiomes().SelectMany(b => b.Tiles) : DataManager.tilePalette);
-    IEnumerable<string> Warnings(RuleTile[] rules)
+    protected override void OnInitialized()
+    {
+        DataManager.OnInputChange += Refresh;
+        DataManager.SettingChanged += SettingChanged;
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+    private void SettingChanged(int id)
+    {
+        if (id is Setting.UseInput or Setting.Biomes or Setting.Instructions)
+            Refresh();
+    }
+
+    public void Dispose()
+    {
+        DataManager.OnInputChange -= Refresh;
+        DataManager.SettingChanged -= SettingChanged;
+    }
+
+    private string Name(Guid id) => DataManager.TryGetTileFromDb(id, out var tile) ? tile.Name : "Unknown tile";
+    private string Names(HashSet<Guid> ids) => ids.Count == 0 ? "None" : string.Join(", ", ids.Select(Name));
+
+    private RuleTile[] CurrentRules()
+    {
+        if (WFCCore.UseInput)
+            return new InfiniteMapGenerator(DataManager.InputTiles, "inspection").DescribeRules();
+
+        var tiles = WFCCore.Biomes ? RuleConfiguration.SnapshotBiomes().SelectMany(b => b.Tiles) : DataManager.tilePalette;
+        return RuleConfiguration.SnapshotTiles(tiles);
+    }
+
+    private IEnumerable<string> Warnings(RuleTile[] rules)
     {
         if (rules.Length == 0) yield return "No active tiles. Paint neighboring cells or choose tiles in the palette.";
         foreach (var rule in rules)
         {
-            if (rule.AllowedNeighbors.Count == 0) yield return $"{Name(rule.ID)} has no observed or configured neighbors.";
-            if (WFCCore.Instructions == "Directional" && rule.AllowedNeighborsDirectional.Any(d => d.Count == 0))
-                yield return $"{Name(rule.ID)} has a missing directional neighbor set. It may be eliminated during propagation.";
+            bool missing = WFCCore.Instructions switch
+            {
+                "Directional" => rule.AllowedNeighborsDirectional.Any(d => d.Count == 0),
+                "Weight" => rule.AllowedNeighborsWeighted.Count == 0,
+                _ => rule.AllowedNeighbors.Count == 0
+            };
+            if (missing) yield return $"{Name(rule.ID)} has no allowed neighbor on at least one side.";
         }
-        if (WFCCore.Biomes)
+
+        if (!WFCCore.Biomes) yield break;
+        var biomes = WFCCore.UseInput
+            ? RuleConfiguration.BiomesForSample(rules.Select(r => r.ID))
+            : RuleConfiguration.SnapshotBiomes();
+        var members = biomes.ToDictionary(b => b.ID, b => rules.Where(r => b.Tiles.Contains(r.ID)).ToArray());
+        foreach (var rule in rules.Where(r => !biomes.Any(b => b.Tiles.Contains(r.ID))))
+            yield return $"{Name(rule.ID)} belongs to no biome and will not appear with biomes enabled.";
+
+        foreach (var biome in biomes)
         {
-            var biomes = WFCCore.UseInput ? RuleConfiguration.BiomesForSample(rules.Select(r => r.ID)) : RuleConfiguration.SnapshotBiomes();
-            foreach (var rule in rules.Where(r => !biomes.Any(b => b.Tiles.Contains(r.ID)))) yield return $"{Name(rule.ID)} belongs to no biome and will not appear with biomes enabled.";
-            foreach (var biome in biomes.Where(b => b.Tiles.Count == 0 || b.AllowedNeighbors.Count == 0)) yield return $"Biome {biome.Name} has no tiles or no allowed neighbors.";
-            bool Allows(RuleTile r, Guid id, int direction) => WFCCore.Instructions == "Directional" ? r.AllowedNeighborsDirectional[direction].Contains(id) : WFCCore.Instructions == "Weight" ? r.AllowedNeighborsWeighted.Any(p => p.Item1 == id && p.Item2 > 0) : r.AllowedNeighbors.Contains(id);
-            foreach (var a in biomes)
-            foreach (var b in biomes.Where(b => a.AllowedNeighbors.Contains(b.ID)))
-                if (Enumerable.Range(0,4).Any(d => !rules.Where(r => a.Tiles.Contains(r.ID)).Any(r => rules.Any(s => b.Tiles.Contains(s.ID) && Allows(r,s.ID,d) && Allows(s,r.ID,d^1)))))
-                    yield return $"Biome border {a.Name} / {b.Name} lacks a compatible active tile pair in at least one direction.";
+            if (members[biome.ID].Length == 0 || biome.AllowedNeighbors.Count == 0)
+                yield return $"Biome {biome.Name} has no tiles or no allowed neighbors.";
+            foreach (var other in biomes.Where(b => biome.AllowedNeighbors.Contains(b.ID)))
+                if (!CanJoin(members[biome.ID], members[other.ID]))
+                    yield return $"Biome border {biome.Name} / {other.Name} lacks a compatible active tile pair in at least one direction.";
         }
     }
+
+    private bool CanJoin(RuleTile[] left, RuleTile[] right)
+    {
+        for (int d = 0; d < 4; d++)
+            if (!left.Any(a => right.Any(b => Allows(a, b.ID, d) && Allows(b, a.ID, d ^ 1))))
+                return false;
+        return true;
+    }
+
+    private bool Allows(RuleTile rule, Guid other, int direction) => WFCCore.Instructions switch
+    {
+        "Directional" => rule.AllowedNeighborsDirectional[direction].Contains(other),
+        "Weight" => rule.AllowedNeighborsWeighted.Any(p => p.Item1 == other && p.Item2 > 0),
+        _ => rule.AllowedNeighbors.Contains(other)
+    };
 }

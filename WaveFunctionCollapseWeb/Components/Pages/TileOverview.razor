@@ -1,285 +1,74 @@
 @page "/tile-overview"
-@using WaveFunctionCollapseWeb.Data
-@using WaveFunctionCollapseWeb.Models
 @using WaveFunctionCollapseWeb.Components.Display
 
-@inject ILogger<TileOverview> Logger
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
-
+<PageTitle>Tile Overview</PageTitle>
 <h3 class="center-text">Tile Overview</h3>
 
 @if (message != null) { <p role="status">@message</p> }
-<div class="container">
-    <div class="border-small add-tile">
-        <div class="center-text">Add tile</div>
-        <div>Name: <input type="text" aria-label="New tile name" maxlength="80" @oninput="args => tileName = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Background color:</div>
-        <ColorPicker InColor="@backgroundColor" ReturnedColor="color => { ColorChange(color, false);}"></ColorPicker>
-        <div>Foreground text: <input type="text" @oninput="args => foregroundText = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Foreground color:</div>
-        <ColorPicker InColor="@foregroundColor" ReturnedColor="color => { ColorChange(color, true);}"></ColorPicker>
-        <div>
-            Image:
-            <InputFile accept="image/png,image/jpeg,image/gif,image/webp" OnChange="FileSelected"></InputFile>
-        </div>
-        <div>Category: <input type="text" @oninput="args => categoryName = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Preview:
-            @if (imageBytes == null)
-            {
-                <div class="cell"
-                     style="background: @backgroundColor; width: 2rem; height: 2rem; color: @foregroundColor">@(foregroundText)</div>
-            }
-            else
-            {
-                <div class="cell"
-                     style="background-image: url(@($"data:{imageContentType};base64,{Convert.ToBase64String(imageBytes)}")); background-size: 2rem 2rem; width: 2rem; height: 2rem; color: @foregroundColor">@(foregroundText)</div>
-            }
-        </div>
-        <button @onclick="AddTile">Add</button>
-    </div>
-    <div class="display-tiles border-small">
-        @{
-            showNumberOnce = false;
-            lastCategory = null;
-        }
-        <div class="center-text">All tiles</div>
-        @foreach (var kvp in DataManager.tileDatabase.ToList().OrderBy(x => x.Value.Category))
+<div class="tile-workspace">
+    <TileEditor Saved="SelectTile" Message="ShowMessage" />
+
+    <section class="display-tiles border-small">
+        <h4 class="center-text">All tiles</h4>
+        @foreach (var group in DataManager.tileDatabase.Values.GroupBy(tile => tile.Category).OrderBy(g => g.Key))
         {
-            Tile tile = kvp.Value;
-            if (tile.Category != lastCategory)
+            <h5>@(string.IsNullOrWhiteSpace(group.Key) ? "Uncategorized" : group.Key)</h5>
+            @foreach (var tile in group)
             {
-                <div>
-                    <div>@tile.Category</div>
-                    <div class="bi material-symbols-outlined" aria-hidden="true">arrow_drop_down</div>
-                </div>
-                lastCategory = tile.Category;
-            }
-
-            if (tile.ExceptionType == ExceptionType.Number && showNumberOnce)
-                continue;
-            if (tile.ExceptionType == ExceptionType.Number)
-            {
-                showNumberOnce = true;
-                <div class="tile-whole @(activeTileId == kvp.Key ? "active-tile" : "")"
-                     @onclick="args => MouseClickTile(args, kvp.Key)">
-                    @tile.Name
-                    <div class="cell" style="background: @tile.Background; width: 2rem; height: 2rem">X,Y</div>
-                </div>
-                continue;
-            }
-
-            if (tile.Image.Data == null)
-            {
-                <div class="tile-whole @(activeTileId == kvp.Key ? "active-tile" : "")"
-                     @onclick="args => MouseClickTile(args, kvp.Key)">
-                    @tile.Name
-                    <div class="cell"
-                         style="background: @tile.Background; width: 2rem; height: 2rem; color:@tile.TextColor">@(tile.Text)</div>
-                    <button @onclick="() => {AssignPaintingTile(kvp.Key); }"><div class="bi material-symbols-outlined" aria-hidden="true">brush</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(0, kvp.Key);}"><div>1</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(1, kvp.Key);}"><div>2</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(2, kvp.Key);}"><div>3</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(3, kvp.Key);}"><div>4</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(4, kvp.Key);}"><div>5</div></button>
-                    <button aria-label="Delete @tile.Name" title="Delete tile" @onclick:stopPropagation="true" @onclick="() => DeleteTile(kvp.Key)"><div class="bi material-symbols-outlined" aria-hidden="true">delete</div></button>
-                </div>
-            }
-            else
-            {
-                <div class="tile-whole @(activeTileId == kvp.Key ? "active-tile" : "")"
-                     @onclick="args => MouseClickTile(args, kvp.Key)">
-                    @tile.Name
-                    <div class="cell"
-                         style="background-image: url(@($"data:{tile.Image.DataType};base64,{Convert.ToBase64String(tile.Image.Data)}")); background-size: 2rem 2rem; width: 2rem; height: 2rem; color:@tile.TextColor">@(tile.Text)</div>
-                    <button @onclick="() => {AssignPaintingTile(kvp.Key); }"><div class="bi material-symbols-outlined" aria-hidden="true">brush</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(0, kvp.Key);}"><div>1</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(1, kvp.Key);}"><div>2</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(2, kvp.Key);}"><div>3</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(3, kvp.Key);}"><div>4</div></button>
-                    <button @onclick="() => { DataManager.SetPalette(4, kvp.Key);}"><div>5</div></button>
-                    <button aria-label="Delete @tile.Name" title="Delete tile" @onclick:stopPropagation="true" @onclick="() => DeleteTile(kvp.Key)"><div class="bi material-symbols-outlined" aria-hidden="true">delete</div></button>
+                var id = tile.ID;
+                <div @key="id" class="tile-whole @(id == DataManager.selectedTileOverview ? "active-tile" : "")">
+                    <button class="select-tile" aria-label="Select @tile.Name" @onclick="() => SelectTile(id)">
+                        @tile.Name
+                        <span class="cell tile-preview" style="background-color: @tile.Background; color: @tile.TextColor">
+                            @if (tile.Image.Data != null)
+                            {
+                                <img src="@DataManager.ImageUrl(id)" alt="" draggable="false" />
+                            }
+                            <span class="center-text-img">@tile.Text</span>
+                        </span>
+                    </button>
+                    <div class="tile-actions">
+                        <button aria-label="Paint with @tile.Name" @onclick="() => DataManager.SelectBrush(id)">Brush</button>
+                        @for (int index = 0; index < DataManager.tilePalette.Length; index++)
+                        {
+                            int slot = index;
+                            <button aria-label="Assign @tile.Name to slot @(slot + 1)" aria-pressed="@(DataManager.tilePalette[slot] == id ? "true" : "false")"
+                                    @onclick="() => DataManager.SetPalette(slot, id)">@(slot + 1)</button>
+                        }
+                        <button aria-label="Delete @tile.Name" disabled="@deleting" @onclick="() => DeleteTile(id)">Delete</button>
+                    </div>
                 </div>
             }
         }
-    </div>
-    <div class="border-small add-tile">
-        <div class="center-text">Edit tile</div>
+    </section>
 
-        <div>Name: <input type="text" aria-label="Edit tile name" maxlength="80" value="@tileNameEdit" @oninput="args => tileNameEdit = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Background color:</div>
-        <ColorPicker InColor="@backgroundColorEdit" ReturnedColor="color => { ColorChange(color, false, true);}"></ColorPicker>
-        <div>Foreground text: <input type="text" value="@foregroundTextEdit" @oninput="args => foregroundTextEdit = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Foreground color:</div>
-        <ColorPicker InColor="@foregroundColorEdit" ReturnedColor="color => { ColorChange(color, true, true);}"></ColorPicker>
-        <div>
-            Image:
-            <InputFile accept="image/png,image/jpeg,image/gif,image/webp" OnChange="FileSelectedEdit"></InputFile>
-        </div>
-        <div>Category: <input type="text" value="@categoryNameEdit" @oninput="args => categoryNameEdit = args.Value?.ToString() ?? string.Empty"/></div>
-        <div>Preview:
-            @if (imageBytesEdit == null)
-            {
-                <div class="cell"
-                     style="background: @backgroundColorEdit; width: 2rem; height: 2rem; color: @foregroundColorEdit">@(foregroundTextEdit)</div>
-            }
-            else
-            {
-                <div class="cell"
-                     style="background-image: url(@($"data:{imageContentTypeEdit};base64,{Convert.ToBase64String(imageBytesEdit)}")); background-size: 2rem 2rem; width: 2rem; height: 2rem; color: @foregroundColorEdit">@(foregroundTextEdit)</div>
-            }
-        </div>
-        <button @onclick="() => { EditTile(activeTileId); }">Edit</button>
-        <button @onclick="() => { imageBytesEdit = null; imageContentTypeEdit = null; }">Remove image</button>
-    </div>
+    <TileEditor @key="DataManager.selectedTileOverview" Original="DataManager.GetTileFromDb(DataManager.selectedTileOverview)"
+                Saved="SelectTile" Message="ShowMessage" />
 </div>
 
 @code {
     private string? message;
-    private string? lastCategory;
+    private bool deleting;
 
-    private bool showNumberOnce = false;
-
-    private Guid activeTileId;
-
-    //add tile
-    private string tileName = "";
-    private string backgroundColor = "#445";
-    private string foregroundColor = "#ffffff";
-    private string foregroundText = "";
-    private string categoryName = "";
-    private byte[]? imageBytes = null;
-    private string? imageContentType = null;
-
-    //edit tile
-    private string tileNameEdit = "";
-    private string backgroundColorEdit = "#445";
-    private string foregroundColorEdit = "#ffffff";
-    private string foregroundTextEdit = "";
-    private string categoryNameEdit = "";
-    private byte[]? imageBytesEdit = null;
-    private string? imageContentTypeEdit = null;
-
-
-    protected override void OnInitialized()
-    {
-        SelectTile(DataManager.selectedTileOverview);
-    }
-
-    private void SelectTile(Guid id)
-    {
-        activeTileId = id;
-        DataManager.selectedTileOverview = id;
-        var tile = DataManager.GetTileFromDb(activeTileId);
-        tileNameEdit = tile.Name;
-        foregroundColorEdit = tile.TextColor;
-        foregroundTextEdit = tile.Text;
-        backgroundColorEdit = tile.Background;
-        imageBytesEdit = tile.Image.Data;
-        imageContentTypeEdit = tile.Image.DataType;
-        categoryNameEdit = tile.Category;
-    }
-
-    private void AssignPaintingTile(Guid id)
-    {
-        bool success = DataManager.TryGetTileFromDb(id, out var tile);
-        if (success && tile != null)
-        {
-            DataManager.paintingTile = tile;
-        }
-
-    }
-
-    private void ColorChange(string e, bool isFore, bool isEdit = false)
-    {
-        if (isEdit)
-        {
-            if (isFore)
-            {
-                foregroundColorEdit = e;
-            }
-            else
-            {
-                backgroundColorEdit = e;
-            }
-        }
-        else
-        {
-            if (isFore)
-            {
-                foregroundColor = e;
-            }
-            else
-            {
-                backgroundColor = e;
-            }
-        }
-
-    }
-
-    private void EditTile(Guid id)
-    {
-        Tile tile = new Tile() {ID = id, Name = tileNameEdit, TextColor = foregroundColorEdit, Text = foregroundTextEdit, Background = backgroundColorEdit, Category = categoryNameEdit, Image = new Image(){Data = imageBytesEdit, DataType = imageContentTypeEdit}};
-        try { DataManager.EditTileInDatabase(id, tile); message = "Tile updated."; }
-        catch (ArgumentException ex) { message = ex.Message; }
-    }
-
-    private void AddTile()
-    {
-        Tile newTile = new Tile() { Name = tileName, Background = backgroundColor, Text = foregroundText, Category = categoryName, TextColor = foregroundColor, Image = new Image() { Data = imageBytes, DataType = imageContentType } };
-        try
-        {
-            Guid id = DataManager.AddTileToDatabase(newTile);
-            SelectTile(id);
-            imageBytes = null;
-            imageContentType = null;
-            message = "Tile added.";
-        }
-        catch (ArgumentException ex) { message = ex.Message; }
-    }
-
-    private Task FileSelected(InputFileChangeEventArgs e) => ReadImage(e.File, false);
-    private Task FileSelectedEdit(InputFileChangeEventArgs e) => ReadImage(e.File, true);
-
-    private async Task ReadImage(IBrowserFile file, bool edit)
-    {
-        if (file.Size > TileImages.MaxBytes || file.ContentType is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp"))
-        {
-            message = "Choose PNG, JPEG, GIF, or WebP up to 10 MB.";
-            return;
-        }
-        try
-        {
-            await using var stream = file.OpenReadStream(maxAllowedSize: TileImages.MaxBytes);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            var validated = TileImages.Validate(ms.ToArray());
-            if (edit)
-            {
-                imageBytesEdit = validated.Data;
-                imageContentTypeEdit = validated.DataType;
-            }
-            else
-            {
-                imageBytes = validated.Data;
-                imageContentType = validated.DataType;
-            }
-            message = "Image validated and resized to at most 512 × 512. Save the tile to apply it.";
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
-        {
-            message = ex is ArgumentException ? ex.Message : "The selected image could not be read. Try another file.";
-        }
-    }
+    private void ShowMessage(string text) => message = text;
+    private void SelectTile(Guid id) => DataManager.selectedTileOverview = id;
 
     private async Task DeleteTile(Guid id)
     {
-        try { await DataManager.DeleteTileAsync(id); SelectTile(DataManager.selectedTileOverview); message = "Tile deleted. References were removed and the generated world was cleared."; }
-        catch (ArgumentException ex) { message = ex.Message; }
+        if (deleting) return;
+        deleting = true;
+        try
+        {
+            await DataManager.DeleteTileAsync(id);
+            message = "Tile deleted. References were removed and the generated world was cleared.";
+        }
+        catch (ArgumentException ex)
+        {
+            message = ex.Message;
+        }
+        finally
+        {
+            deleting = false;
+        }
     }
-    private void MouseClickTile(MouseEventArgs e, Guid id)
-    {
-        if (id != activeTileId)
-            SelectTile(id);
-    }
-
 }

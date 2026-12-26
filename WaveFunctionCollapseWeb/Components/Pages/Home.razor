@@ -1,63 +1,66 @@
 ﻿@page "/"
 @using WaveFunctionCollapseWeb.Components.Display
-
+@using WaveFunctionCollapseWeb.Data
 @implements IDisposable
+
 <PageTitle>Wave function collapse</PageTitle>
 
 <div class="home font-equalizer">
     <div class="input-workspace">
-        <TileMap displayWidth="50" displayHeight="50"></TileMap>
+        <TileMap />
         <div class="home-settings">
-            <div class="templates setting"><span class="tooltipmain">Templates:<div class="tooltiptext">Load a ready-made input and generate a result. You can edit the pattern afterward. None restores your previous drawing.</div></span>
-                <select aria-label="Templates" class="" value=@DataManager.settings[2] @onchange="TemplateChanged">
+            <div class="templates setting">
+                <span class="tooltipmain">Templates:<span class="tooltiptext">Load an editable example. None restores your previous drawing.</span></span>
+                <select aria-label="Templates" value="@DataManager.settings[Setting.Template]" @onchange="TemplateChanged">
                     @foreach (var name in DataManager.AvailableTemplates)
                     {
                         <option>@name</option>
                     }
                 </select>
             </div>
-            <div class="palette setting"><span class="tooltipmain">Palette:<div class="tooltiptext">Click the square to make that the painting tile, you can set this in the Overview page.</div></span>
-                @for (var index = 0; index < DataManager.tilePalette.Length; index++)
+            <div class="palette setting">
+                <span class="tooltipmain">Palette:<span class="tooltiptext">Select a brush. Assign tiles to these five slots in Tile Overview.</span></span>
+                @for (int index = 0; index < DataManager.tilePalette.Length; index++)
                 {
                     var id = DataManager.tilePalette[index];
                     var tile = DataManager.GetTileFromDb(id);
-                    if (tile.Image.Data == null)
-                    {
-                        <span>@(index + 1)</span>
-                        <div class="cell" @onclick="() => { paletteClick(id);}"
-                             style="background: @tile.Background; color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID && !DataManager.Eraser ? 2 : 0)px red solid">
-                            @tile.Text
-                        </div>
-                    }
-                    else
-                    {
-                        <span>@(index + 1)</span>
-                        <div class="cell" @onclick="() => { paletteClick(id);}"
-                             style="color: @tile.TextColor; width: 2rem; height: 2rem; border: @(id == DataManager.paintingTile.ID && !DataManager.Eraser ? 2 : 0)px red solid">
-                            <img src="@DataManager.ImageUrl(tile.ID)" loading="lazy"
-                                 decoding="async" width="100%" height="100%"
-                                 draggable="false"
-                                 ondragstart="return false;"/><span>@tile.Text</span>
-                        </div>
-                    }
+                    bool active = id == DataManager.paintingTile.ID && !DataManager.Eraser;
+                    <span>@(index + 1)</span>
+                    <button class="cell" aria-label="Paint with @tile.Name" aria-pressed="@(active ? "true" : "false")"
+                            @onclick="() => DataManager.SelectBrush(id)" style="background-color: @tile.Background; color: @tile.TextColor">
+                        @if (tile.Image.Data != null)
+                        {
+                            <img src="@DataManager.ImageUrl(id)" alt="" draggable="false" />
+                        }
+                        <span class="center-text-img">@tile.Text</span>
+                    </button>
                 }
             </div>
-            <div class="setting"><span class="tooltipmain">Use Input:<div class="tooltiptext">Learn tile rules from the input pattern. When off, use the Rules page settings; tiles without custom rules can freely mix.</div></span>
-                <input class="better-checkbox" type="checkbox" aria-label="Use Input" checked="@((bool)DataManager.settings[3])" @onchange="args => { DataManager.InvokeSettingsChangeEvent(3, args.Value);}">
+            <div class="setting">
+                <span class="tooltipmain">Use Input:<span class="tooltiptext">Learn from the drawing. Turn this off to use the rules configured on the Rules page.</span></span>
+                <input class="better-checkbox" type="checkbox" aria-label="Use Input" checked="@WFCCore.UseInput"
+                       @onchange="e => DataManager.TrySetSetting(Setting.UseInput, e.Value)">
             </div>
-            <div class="setting"><span class="tooltipmain">Biomes:<div class="tooltiptext">Generate a coarse WFC map of biomes, then fill each region with its tiles. Configure biome neighbors and tile membership on the Rules page.</div></span><input
-                                                                                                                                                          class="better-checkbox" type="checkbox" aria-label="Biomes" checked="@((bool)DataManager.settings[4])" @onchange="args => { DataManager.InvokeSettingsChangeEvent(4, args.Value);}">
+            <div class="setting">
+                <span class="tooltipmain">Biomes:<span class="tooltiptext">Choose a biome for each chunk before placing its tiles. Configure biome neighbors and tile membership on the Rules page.</span></span>
+                <input class="better-checkbox" type="checkbox" aria-label="Biomes" checked="@WFCCore.Biomes"
+                       @onchange="e => DataManager.TrySetSetting(Setting.Biomes, e.Value)">
             </div>
-            <div class="setting"><span class="tooltipmain">Tile instructions:<div class="tooltiptext">Changing this regenerates the map.<br/>Directional -> Learns separate left, right, up, and down neighbors. Try River to see its vertical pattern preserved.<br/>Tile by tile -> A neighbor seen on any side is allowed on every side.<br/>Weight -> Uses observed neighbor frequencies. Symmetric input can give Directional and Tile by tile the same rules.</div>
+            <div class="setting">
+                <span class="tooltipmain">Tile instructions:
+                    <span class="tooltiptext">Changing this regenerates the map.<br/>Tile by tile allows a neighbor seen on any side.<br/>Directional keeps separate rules for left, right, up and down. Try it on River.<br/>Weight uses tile and neighbor frequencies.</span>
                 </span>
-                <select aria-label="Tile instructions" class="" value=@DataManager.settings[5] @onchange="args => AlgorithmChanged(5, args)">
+                <select aria-label="Tile instructions" value="@WFCCore.Instructions" @onchange="e => AlgorithmChanged(Setting.Instructions, e)">
                     <option>Tile by tile</option>
                     <option>Directional</option>
                     <option>Weight</option>
-                </select></div>
-            <div class="setting"><span class="tooltipmain">Collapse:<div class="tooltiptext">This chooses how the collapse happens.<br/>Random -> It gets chosen by random.<br/>Sequential -> It gets chosen row by row.<br/>Entropy -> The lowest entropy gets collapsed, if there's multiple of the same, it picks randomly.</div>
+                </select>
+            </div>
+            <div class="setting">
+                <span class="tooltipmain">Collapse:
+                    <span class="tooltiptext">Choose the next unresolved cell.<br/>Random gives each cell an equal chance.<br/>Sequential works row by row.<br/>Entropy picks a cell with the least uncertainty and breaks ties randomly.</span>
                 </span>
-                <select aria-label="Collapse" class="" value=@DataManager.settings[6] @onchange="args => AlgorithmChanged(6, args)">
+                <select aria-label="Collapse" value="@WFCCore.Collapse" @onchange="e => AlgorithmChanged(Setting.Collapse, e)">
                     <option>Entropy</option>
                     <option>Random</option>
                     <option>Sequential</option>
@@ -65,54 +68,95 @@
             </div>
             <div class="setting">
                 <span class="tooltipmain">Generation speed:
-                    <div class="tooltiptext">Max shows the finished map immediately. Otherwise, replay generation at this many tiles per second. Moving the slider pauses playback.</div>
+                    <span class="tooltiptext">Max shows the finished map immediately. Otherwise, replay generation at this many tiles per second. Moving the slider pauses playback.</span>
                 </span>
-                <span style="gap: 0.6rem;display: flex;align-items: center;">Max 
-                    <input type="checkbox" checked="@((bool)DataManager.settings[7])" id="checkbox_speed" aria-label="Max generation speed" class=better-checkbox @onchange="args => { DataManager.InvokeSettingsChangeEvent(7, args.Value); }">
-                    <input disabled="@((bool)DataManager.settings[7])" id="input_speed" aria-label="Generation speed" @key="inputRevision" type="number" max="400" min="1" value=@DataManager.settings[8] @onchange="SpeedChanged" step="1"
-                           style="text-align: right"/>
+                <span style="gap: 0.6rem; display: flex; align-items: center;">Max
+                    <input type="checkbox" checked="@WFCCore.MaxGenerationSpeed" id="checkbox_speed" aria-label="Max generation speed"
+                           class="better-checkbox" @onchange="e => DataManager.TrySetSetting(Setting.MaxSpeed, e.Value)">
+                    <input disabled="@WFCCore.MaxGenerationSpeed" id="input_speed" aria-label="Generation speed" @key="inputRevision"
+                           type="number" max="400" min="1" value="@WFCCore.GenerationSpeed" @onchange="SpeedChanged" step="1" style="text-align: right"/>
                 </span>
             </div>
             <div class="setting">
-                <span class="tooltipmain">Seed:<div class="tooltiptext">The seed for the map generation.</div>
-                </span>
-                <input id="seed" aria-label="Seed" maxlength="256" type="text" style="text-align: right" value=@DataManager.settings[9] @oninput="args => { DataManager.InvokeSettingsChangeEvent(9, args.Value); }">
+                <span class="tooltipmain">Seed:<span class="tooltiptext">Select Regenerate after changing the seed.</span></span>
+                <input id="seed" aria-label="Seed" maxlength="256" type="text" style="text-align: right" value="@WFCCore.Seed"
+                       @oninput="e => DataManager.TrySetSetting(Setting.Seed, e.Value)">
             </div>
             <div class="center-button">
-                <div class="tooltipmain">
-                    <button class="" disabled="@isGenerating" @onclick="Regenerate">Regenerate</button>
-                    <div class="tooltiptext">@(WFCCore.GenerationError ?? "This creates the map anew.")</div>
-                </div>
+                <button disabled="@isGenerating" @onclick="Regenerate">Regenerate</button>
             </div>
-
             @if (message != null) { <div class="validation-message" role="alert">@message</div> }
         </div>
     </div>
     <div class="slider-map">
         @if (WFCCore.GenerationError != null) { <div class="validation-message" role="alert">@WFCCore.GenerationError</div> }
-        <TileMapDisplay displayWidth="91" displayHeight="91"></TileMapDisplay>
-        <input type="range" aria-label="Placement replay" class="slider" min="1" max="100" value=@DataManager.settings[10] @oninput="args => { DataManager.InvokeSettingsChangeEvent(10, args.Value); }"/>
+        <TileMap Output="true" DisplayWidth="91" DisplayHeight="91" />
+        <input type="range" aria-label="Placement replay" class="slider" min="1" max="100" value="@DataManager.OutputTimeValue"
+               @oninput="e => DataManager.TrySetSetting(Setting.Replay, e.Value)"/>
     </div>
 </div>
 
-
 @code {
-    void paletteClick(Guid id) { DataManager.paintingTile = DataManager.GetTileFromDb(id); DataManager.Eraser = false; }
-    bool isGenerating;
-    bool pending;
-    bool disposed;
-    string? message;
-    int inputRevision;
-    protected override void OnInitialized() { DataManager.OnDisplayChange += Refresh; DataManager.OnInputChange += Refresh; }
-    void Refresh() { if (!disposed) _ = InvokeAsync(() => { if (!disposed) StateHasChanged(); }); }
-    public void Dispose() { disposed = true; DataManager.OnDisplayChange -= Refresh; DataManager.OnInputChange -= Refresh; }
-    async Task TemplateChanged(ChangeEventArgs e) { if (DataManager.InvokeSettingsChangeEvent(2, e.Value)) { DataManager.InvokeSettingsChangeEvent(3,true); await Regenerate(); } }
-    async Task AlgorithmChanged(int id, ChangeEventArgs e) { if (DataManager.InvokeSettingsChangeEvent(id,e.Value)) await Regenerate(); }
-    void SpeedChanged(ChangeEventArgs e) { message = DataManager.InvokeSettingsChangeEvent(8,e.Value) ? null : "Replay speed must be between 1 and 400."; inputRevision++; }
-    async Task Regenerate()
+    private bool isGenerating;
+    private bool pending;
+    private bool disposed;
+    private string? message;
+    private int inputRevision;
+
+    protected override void OnInitialized()
     {
-        pending = true; if (isGenerating) return; isGenerating = true;
-        try { while (pending && !disposed) { pending = false; await WFCCore.GenerateAsync(); } }
-        finally { isGenerating = false; }
+        DataManager.OnDisplayChange += Refresh;
+        DataManager.OnInputChange += Refresh;
+    }
+
+    private void Refresh()
+    {
+        if (!disposed) _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task TemplateChanged(ChangeEventArgs e)
+    {
+        if (!DataManager.TrySetSetting(Setting.Template, e.Value)) return;
+        DataManager.TrySetSetting(Setting.UseInput, true);
+        await Regenerate();
+    }
+
+    private async Task AlgorithmChanged(int id, ChangeEventArgs e)
+    {
+        if (DataManager.TrySetSetting(id, e.Value))
+            await Regenerate();
+    }
+
+    private void SpeedChanged(ChangeEventArgs e)
+    {
+        message = DataManager.TrySetSetting(Setting.Speed, e.Value)
+            ? null : "Replay speed must be between 1 and 400.";
+        inputRevision++;
+    }
+
+    private async Task Regenerate()
+    {
+        pending = true;
+        if (isGenerating) return;
+        isGenerating = true;
+        try
+        {
+            while (pending && !disposed)
+            {
+                pending = false;
+                await WFCCore.GenerateAsync();
+            }
+        }
+        finally
+        {
+            isGenerating = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        DataManager.OnDisplayChange -= Refresh;
+        DataManager.OnInputChange -= Refresh;
     }
 }

@@ -9,52 +9,99 @@
 <h3 class="center-text">Reproducible experiments</h3>
 @if (preset == StudyPreset.Backtracking)
 {
-    <p>Compare Restart with limits of 10 and 100 backtracks per attempt on three fixed inputs. Each seed is repeated three times to measure timing variation. Directional rules, Entropy cell selection, and a single 20 × 20 chunk are used throughout.</p>
+    <p>Compare Restart with rollback limits of 10 and 100. Each seed runs three times with directional rules, Entropy and a 20 × 20 map.</p>
 }
 else if (preset == StudyPreset.ChunkBoundaries)
 {
-    <p>Compare row-major, reverse-row-major, and origin-last chunk requests at 40 × 40 and 60 × 60. All three rule modes use Entropy and Restart. Check shared edges and whether previously generated tiles stay unchanged.</p>
+    <p>Generate 40 × 40 and 60 × 60 worlds in row-major, reverse-row-major and origin-last order. All three rule modes use Entropy and Restart.</p>
 }
 else
 {
-    <p>Compare all three instruction modes and all three collapse strategies on a fixed, row-major chunk route. Each run starts with a new world. Timing excludes rendering and quality analysis.</p>
+    <p>Compare three rule modes and three cell selection strategies. Each run starts a new world and visits chunks in row-major order.</p>
 }
 <div class="panel settings-panel">
-    <label class="setting">Study preset <select @bind="preset" @bind:after="PresetChanged" disabled="@busy"><option value="">Pilot matrix</option><option value="@StudyPreset.Backtracking">Backtracking study</option><option value="@StudyPreset.ChunkBoundaries">Chunk-boundary study</option></select></label>
+    <label class="setting">Study preset
+        <select @bind="preset" @bind:after="PresetChanged" disabled="@Busy">
+            <option value="">Pilot matrix</option>
+            <option value="@StudyPreset.Backtracking">Backtracking study</option>
+            <option value="@StudyPreset.ChunkBoundaries">Chunk-boundary study</option>
+        </select>
+    </label>
+    <label class="setting">Seeds per configuration
+        <input type="number" min="1" max="100" @bind="seeds" disabled="@Busy" />
+    </label>
     @if (preset == null)
     {
-        <label class="setting">Fixtures <select @bind="fixtures" disabled="@busy"><option value="templates">Coast, Forest, and River</option><option value="current">Current drawing</option></select></label>
-    }
-    <label class="setting">Seeds per configuration <input type="number" min="1" max="100" @bind="seeds" disabled="@busy" /></label>
-    @if (preset == null)
-    {
-        <label class="setting">Region sizes <select @bind="sizes" disabled="@busy"><option value="20">20 × 20 (quick check)</option><option value="20,40">20 × 20 and 40 × 40</option><option value="20,40,80">20 × 20, 40 × 40, and 80 × 80</option></select></label>
-        <label class="setting">Compare bounded backtracking <input type="checkbox" @bind="compareRecovery" disabled="@busy" /></label>
-        <label class="setting">Include unconstrained random baseline <input type="checkbox" @bind="baseline" disabled="@busy" /></label>
+        <label class="setting">Fixtures
+            <select @bind="fixtures" disabled="@Busy">
+                <option value="templates">Coast, Forest, and River</option>
+                <option value="current">Current drawing</option>
+            </select>
+        </label>
+        <label class="setting">Region sizes
+            <select @bind="sizes" disabled="@Busy">
+                <option value="20">20 × 20 (quick check)</option>
+                <option value="20,40">20 × 20 and 40 × 40</option>
+                <option value="20,40,80">20 × 20, 40 × 40, and 80 × 80</option>
+            </select>
+        </label>
+        <label class="setting">Compare bounded backtracking
+            <input type="checkbox" @bind="compareRecovery" disabled="@Busy" />
+        </label>
+        <label class="setting">Include unconstrained random baseline
+            <input type="checkbox" @bind="baseline" disabled="@Busy" />
+        </label>
     }
     else
     {
-        <p class="help">Fixed inputs: @(preset == StudyPreset.Backtracking ? "Regression4x4, Synthetic31, and Synthetic97" : "Coast, Forest, and River"). Use one seed for a quick check or 30 to repeat the thesis protocol. At 30 seeds, this preset runs @(preset == StudyPreset.Backtracking ? "810 executions of 90 input/seed problems" : "1,620 world-generation runs").</p>
+        bool recovery = preset == StudyPreset.Backtracking;
+        <p class="help">Fixed inputs: @(recovery ? "Regression4x4, Synthetic31, and Synthetic97" : "Coast, Forest, and River").
+            One seed runs a quick check. The thesis used 30 seeds for @(recovery ? "810 runs on 90 problems" : "1,620 worlds").</p>
     }
-    <div class="toolbar"><button class="primary" disabled="@busy" @onclick="Run">Run experiments</button><button disabled="@(!busy)" @onclick="() => cancellation?.Cancel()">Cancel</button></div>
-    <p class="help">Build: @ExperimentRunner.BuildConfiguration. Use Release for thesis measurements, ideally 30 or more seeds. The full matrix may take several minutes. Biomes are excluded here to isolate tile-rule and recovery effects.</p>
+    <div class="toolbar">
+        <button class="primary" disabled="@Busy" @onclick="Run">Run experiments</button>
+        <button disabled="@(!Busy)" @onclick="() => cancellation?.Cancel()">Cancel</button>
+    </div>
+    <p class="help">@ExperimentRunner.BuildConfiguration build. Use Release for measurements. Biomes are off. Timing excludes rendering and export.</p>
     @if (message != null) { <p class="notice" role="status">@message</p> }
-    @if (busy) { <progress max="@Math.Max(1,total)" value="@done"></progress> }
+    @if (Busy) { <progress max="@Math.Max(1, total)" value="@done"></progress> }
 </div>
+
 @if (results.Count > 0 || studyResults.Count > 0)
 {
-    <div class="toolbar"><button @onclick="DownloadCsv">Download CSV</button><button @onclick="DownloadBundle">Download experiment bundle</button></div>
+    <div class="toolbar">
+        <button @onclick="DownloadCsv">Download CSV</button>
+        <button @onclick="DownloadBundle">Download experiment bundle</button>
+    </div>
+    <p class="help">The preview shows up to 40 rows. Both downloads include failures. The bundle preserves inputs and the executed plan. Allocations count bytes on the solver thread.</p>
 }
 @if (results.Count > 0)
 {
-    <p>@results.Count runs; @results.Count(r=>r.Success) completed. Failed runs are kept in the CSV. Allocated bytes measure managed allocations on the solver thread, not peak memory. Cached tiles describe retained world size.</p>
-    <div class="panel table-scroll"><table><thead><tr><th>Fixture</th><th>Mode</th><th>Collapse</th><th>Recovery</th><th>Size</th><th>Success</th><th>ms</th><th>Invalid edges</th></tr></thead><tbody>
-    @foreach(var r in results.Take(40)) { <tr><td>@r.Fixture</td><td>@r.Instructions</td><td>@r.Collapse</td><td>@r.Recovery</td><td>@r.Size</td><td>@r.Success</td><td>@r.Milliseconds.ToString("F2")</td><td>@r.AdjacencyViolations</td></tr> }
-    </tbody></table></div><p class="help">Preview shows the first 40 rows. Both downloads contain all rows and the bundle includes the exact input project and experiment plan.</p>
+    <p>@results.Count(r => r.Success) of @results.Count runs completed. Timing excludes quality analysis.</p>
+    <div class="panel table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Fixture</th><th>Mode</th><th>Collapse</th><th>Recovery</th>
+                    <th>Size</th><th>Success</th><th>ms</th><th>Invalid edges</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in results.Take(40))
+                {
+                    <tr>
+                        <td>@r.Fixture</td><td>@r.Instructions</td><td>@r.Collapse</td><td>@r.Recovery</td>
+                        <td>@r.Size</td><td>@r.Success</td><td>@r.Milliseconds.ToString("F2")</td><td>@r.AdjacencyViolations</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
 @if (studyResults.Count > 0)
 {
-    <p>@studyResults.Count runs; @studyResults.Count(r => r.Complete) completed; @studyResults.Count(r => r.TimedOut) timed out. Failed runs are kept in both downloads. Allocated bytes measure managed allocations on the solver thread, not peak memory.</p>
+    <p>@studyResults.Count(r => r.Complete) of @studyResults.Count runs completed.
+        Timeouts occurred in @studyResults.Count(r => r.TimedOut) runs. The ten-second limit includes verification. The measured time excludes it.</p>
     <div class="panel table-scroll"><table>
         <thead><tr><th>Fixture</th>
             @if (preset == StudyPreset.Backtracking)
@@ -69,61 +116,69 @@ else
         <tbody>
         @foreach (var r in studyResults.Take(40))
         {
+            var outcome = r.TimedOut ? "Timed out" : r.Complete ? "Yes" : "No";
             <tr><td>@r.Case.Fixture</td>
                 @if (preset == StudyPreset.Backtracking)
                 {
                     <td>@r.Case.Recovery</td><td>@r.Case.Limit</td><td>@r.Case.Seed</td><td>@r.Case.Repeat</td>
-                    <td>@(r.TimedOut ? "Timed out" : r.Complete ? "Yes" : "No")</td><td>@r.Backtracks</td>
+                    <td>@outcome</td><td>@r.Backtracks</td>
                 }
                 else
                 {
                     <td>@r.Case.Mode</td><td>@r.Case.Size</td><td>@r.Case.Route</td><td>@r.Case.Seed</td>
-                    <td>@(r.TimedOut ? "Timed out" : r.Complete ? "Yes" : "No")</td><td>@r.Edges.BoundaryInvalid</td><td>@r.Changed</td>
+                    <td>@outcome</td><td>@r.Edges.BoundaryInvalid</td><td>@r.Changed</td>
                 }
                 <td>@r.Milliseconds.ToString("F2")</td></tr>
         }
         </tbody>
     </table></div>
-    <p class="help">Preview shows the first 40 rows. Both downloads include all runs, request routes, input and output hashes, internal and boundary checks, and recovery counters. The bundle contains the exact fixed inputs and executed plan. Timing excludes verification and export. Each run has a ten-second limit covering generation and verification.</p>
     @if (preset == StudyPreset.Backtracking)
     {
-        <p class="help">Three repeats measure the same input and seed, not three independent problems. Backtracking has extra work available within each attempt; completion alone does not establish a faster solver.</p>
+        <p class="help">Three repeats measure timing variation on one problem. Backtracking has a larger search budget, so a higher completion rate alone says little about speed.</p>
     }
     else
     {
-        <p class="help">@studyResults.Sum(r => r.Edges.BoundaryInvalid) invalid shared edges; @studyResults.Sum(r => r.Edges.InternalInvalid) invalid internal edges; @studyResults.Sum(r => r.Changed) changed previously generated tiles. Checks include published parts of incomplete maps; missing edges are not counted as valid. Coast and River have the same undirected rules.</p>
+        <p class="help">Across generated tiles, @studyResults.Sum(r => r.Edges.BoundaryInvalid) shared edges and @studyResults.Sum(r => r.Edges.InternalInvalid) internal edges broke a rule.
+            Later requests changed @studyResults.Sum(r => r.Changed) tiles. Missing edges are excluded. Coast and River share the same undirected rules.</p>
     }
 }
 @code {
     string fixtures = "templates", sizes = "20";
     int seeds = 1, done, total;
-    bool compareRecovery = true, baseline = true, busy, disposed;
+    bool compareRecovery = true, baseline = true, disposed;
+    bool Busy => cancellation != null;
     string? message;
     string inputProject = "";
     ExperimentPlan? plan;
     ExperimentFixture[] captured = [];
-    List<ExperimentResult> results = new();
+    List<ExperimentResult> results = [];
     StudyPreset? preset;
     StudyPlan? studyPlan;
-    List<StudyResult> studyResults = new();
+    List<StudyResult> studyResults = [];
     DateTimeOffset startedUtc;
     CancellationTokenSource? cancellation;
 
     void PresetChanged()
     {
+        ClearResults();
+        seeds = preset.HasValue ? 30 : 1;
+    }
+
+    void ClearResults()
+    {
         results.Clear();
         studyResults.Clear();
+        inputProject = "";
+        captured = [];
+        plan = null;
         studyPlan = null;
         message = null;
-        seeds = preset.HasValue ? 30 : 1;
     }
 
     async Task Run()
     {
-        if (busy || disposed) return;
-        busy = true;
-        results.Clear();
-        studyResults.Clear();
+        if (Busy || disposed) return;
+        ClearResults();
         done = total = 0;
         startedUtc = DateTimeOffset.UtcNow;
         message = "Preparing experiments…";
@@ -152,19 +207,21 @@ else
                 captured = CaptureFixtures();
                 results = await ExperimentRunner.RunAsync(captured, plan, progress, runCancellation.Token);
             }
-            message = $"Completed {results.Count + studyResults.Count} runs. Download the CSV and input bundle for your records.";
+            runCancellation.Token.ThrowIfCancellationRequested();
+            message = $"Completed {results.Count + studyResults.Count} runs with {seeds} {(seeds == 1 ? "seed" : "seeds")} per configuration.";
         }
         catch (OperationCanceledException)
         {
-            message = "Cancelled. This batch was not published; run a smaller matrix to obtain a complete comparison.";
+            ClearResults();
+            message = "Cancelled. Partial results were discarded.";
         }
         catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
         {
+            ClearResults();
             message = ex.Message;
         }
         finally
         {
-            busy = false;
             cancellation = null;
         }
     }
@@ -174,7 +231,7 @@ else
         string[] names = fixtures == "current" ? ["Current input"] : ["Coast", "Forest", "River"];
         return names.Select(name =>
         {
-            var tiles = fixtures == "current" ? DataManager.viewTiles : DataManager.CreateTemplate(name).Tiles;
+            var tiles = fixtures == "current" ? DataManager.InputTiles : DataManager.CreateTemplate(name).Tiles;
             var input = tiles.Select(p => new MapCell(p.Key.Item1, p.Key.Item2, p.Value)).ToArray();
             return new ExperimentFixture(name, input);
         }).ToArray();

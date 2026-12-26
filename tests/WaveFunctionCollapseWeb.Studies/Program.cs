@@ -8,6 +8,8 @@ if (args.Length != 2)
 var planPath = Path.GetFullPath(args[0]);
 var output = Path.GetFullPath(args[1]);
 Directory.CreateDirectory(output);
+if (Directory.EnumerateFileSystemEntries(output).Any())
+    throw new InvalidOperationException("Choose an empty directory to preserve existing evidence.");
 var json = new JsonSerializerOptions { WriteIndented = true };
 var plan = JsonSerializer.Deserialize<StudyPlan>(File.ReadAllText(planPath))!;
 Studies.VerifyMetrics();

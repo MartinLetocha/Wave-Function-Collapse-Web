@@ -1,43 +1,37 @@
-﻿<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
-<div class="top-row navbar navbar-dark">
-    <div>
-        <a class="font-equalizer navbar-brand" style="margin-left: 3px;" href="">Wave Function Collapse</a>
-    </div>
+﻿<div class="top-row navbar navbar-dark">
+    <a class="navbar-brand" href="">Wave Function Collapse</a>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler"/>
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" @bind="menuOpen" />
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link font-equalizer" href="" Match="NavLinkMatch.All">
-                <span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">
-                    home
-                </span> Algorithm
-            </NavLink>
-        </div>
-        
-        <div class="nav-item px-3">
-            <NavLink class="nav-link font-equalizer" href="tile-overview">
-                <span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">
-                    menu
-                </span> Tile Overview
-            </NavLink>
-        </div>
-        
-        <div class="nav-item px-3">
-            <NavLink class="nav-link font-equalizer" href="rules">
-                <span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">tune</span> Rules
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link font-equalizer" href="settings">
-                <span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">
-                    settings
-                </span> Extra settings
-            </NavLink>
-        </div>
-        <div class="nav-item px-3"><NavLink class="nav-link font-equalizer" href="experiments"><span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">science</span> Experiments</NavLink></div>
-        <div class="nav-item px-3"><NavLink class="nav-link font-equalizer" href="project"><span class="bi material-symbols-outlined font-equalizer" aria-hidden="true">save</span> Projects</NavLink></div>
+<div class="nav-scrollable">
+    <nav class="nav flex-column" aria-label="Main">
+        @foreach (var link in Links)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link font-equalizer" href="@link.Path" Match="NavLinkMatch.All" @onclick="CloseMenu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="@link.Icon" />
+                    </svg>
+                    @link.Label
+                </NavLink>
+            </div>
+        }
     </nav>
 </div>
+
+@code {
+    private bool menuOpen;
+    private void CloseMenu() => menuOpen = false;
+
+    private static readonly (string Path, string Label, string Icon)[] Links =
+    [
+        ("", "Algorithm", "M3 11 12 3 21 11 M5 10V21H10V14H14V21H19V10"),
+        ("tile-overview", "Tile Overview", "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z"),
+        ("rules", "Rules", "M3 6H21 M3 12H21 M3 18H21 M7 4V8 M16 10V14 M10 16V20"),
+        ("settings", "Extra settings", "M5 4V9 M5 15V20 M12 4V14 M12 20V21 M19 4V6 M19 12V20 M3 9H7V15H3Z M10 14H14V20H10Z M17 6H21V12H17Z"),
+        ("experiments", "Experiments", "M8 3H16 M10 3V10L4 20Q4 21 5 21H19Q20 21 20 20L14 10V3 M8 14H16"),
+        ("project", "Projects", "M3 5H10L12 8H21V20H3Z M3 11H21")
+    ];
+}

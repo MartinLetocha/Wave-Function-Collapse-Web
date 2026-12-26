@@ -1,4 +1,4 @@
-<input type="color" id="head" name="head" value="@HtmlColor" @onchange="@UpdateIt">
+<input type="color" value="@HtmlColor" @onchange="@ChangeColor">
 
 @code {
     [Parameter]
@@ -11,6 +11,6 @@
         ? $"#{InColor[1]}{InColor[1]}{InColor[2]}{InColor[2]}{InColor[3]}{InColor[3]}"
         : InColor;
 
-    private Task UpdateIt(ChangeEventArgs e) => ReturnedColor.InvokeAsync(e.Value?.ToString() ?? InColor);
+    private Task ChangeColor(ChangeEventArgs e) => ReturnedColor.InvokeAsync(e.Value?.ToString() ?? InColor);
 
 }

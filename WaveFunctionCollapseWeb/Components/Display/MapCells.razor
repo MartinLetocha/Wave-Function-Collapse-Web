@@ -2,19 +2,10 @@
 {
     for (int x = X; x < X + Width; x++)
     {
-        if (Tiles.TryGetValue((x, y), out var id))
-        {
-            var tile = DataManager.GetTileFromDb(id);
-            var background = tile.Image.Data == null
-                ? $"background-color: {tile.Background}"
-                : $"background-image: url('{DataManager.ImageUrl(id)}')";
-            <div class="cell" role="img" aria-label="@(string.IsNullOrEmpty(tile.Text) ? tile.Name : $"{tile.Name}, {tile.Text}")"
-                 style="@background; color: @tile.TextColor">@tile.Text</div>
-        }
-        else
-        {
-            <div class="cell">?</div>
-        }
+        var tile = Tiles.TryGetValue((x, y), out var id) ? DataManager.GetTileFromDb(id) : null;
+        string? label = tile == null || string.IsNullOrEmpty(tile.Text) ? tile?.Name : $"{tile.Name}, {tile.Text}";
+        <div class="cell" role="@(tile == null ? null : "img")" aria-label="@label"
+             style="@(tile == null ? null : Style(tile))">@(tile?.Text ?? "?")</div>
     }
 }
 
@@ -24,4 +15,12 @@
     [Parameter] public int Y { get; set; }
     [Parameter] public int Width { get; set; }
     [Parameter] public int Height { get; set; }
+
+    private string Style(WaveFunctionCollapseWeb.Models.Tile tile)
+    {
+        var background = tile.Image.Data == null
+            ? $"background-color: {tile.Background}"
+            : $"background-image: url('{DataManager.ImageUrl(tile.ID)}')";
+        return $"{background}; color: {tile.TextColor}";
+    }
 }

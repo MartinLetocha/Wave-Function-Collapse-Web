@@ -1,0 +1,135 @@
+@using WaveFunctionCollapseWeb.Data
+@using WaveFunctionCollapseWeb.Models
+@implements IDisposable
+
+<section class="border-small add-tile">
+    <h4 class="center-text">@(Editing ? "Edit tile" : "Add tile")</h4>
+    <label>Name <input type="text" aria-label="@FieldLabel("tile name")" maxlength="80" @bind="draft.Name" @bind:event="oninput" /></label>
+    <label>Background color
+        <ColorPicker InColor="@draft.Background" ReturnedColor="color => draft.Background = color" />
+    </label>
+    <label>Foreground text <input type="text" aria-label="@FieldLabel("foreground text")" @bind="draft.Text" @bind:event="oninput" /></label>
+    <label>Foreground color
+        <ColorPicker InColor="@draft.TextColor" ReturnedColor="color => draft.TextColor = color" />
+    </label>
+    <label>Image
+        <InputFile @key="fileRevision" aria-label="@FieldLabel("image")" accept="image/png,image/jpeg,image/gif,image/webp"
+                   disabled="@reading" OnChange="ReadImage" />
+    </label>
+    <label>Category <input type="text" aria-label="@FieldLabel("category")" @bind="draft.Category" /></label>
+    <div>Preview
+        <div class="cell tile-preview" style="background-color: @draft.Background; color: @draft.TextColor">
+            @if (preview != null)
+            {
+                <img src="@preview" alt="" draggable="false" />
+            }
+            <span class="center-text-img">@draft.Text</span>
+        </div>
+    </div>
+    <button disabled="@reading" @onclick="Save">@(Editing ? "Edit" : "Add")</button>
+    @if (Editing || preview != null)
+    {
+        <button disabled="@(reading || preview == null)" @onclick="RemoveImage">Remove image</button>
+    }
+</section>
+
+@code {
+    [Parameter] public Tile? Original { get; set; }
+    [Parameter] public EventCallback<Guid> Saved { get; set; }
+    [Parameter] public EventCallback<string> Message { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private Tile draft = new();
+    private string? preview;
+    private bool reading;
+    private int fileRevision;
+    private bool Editing => Original != null;
+    private string FieldLabel(string name) => $"{(Editing ? "Edit" : "New")} {name}";
+
+    protected override void OnInitialized() => StartDraft(Original);
+
+    private void StartDraft(Tile? tile)
+    {
+        // Form changes stay local until the user saves, including after a successful edit.
+        draft = tile == null ? new Tile() : new Tile
+        {
+            ID = tile.ID, Name = tile.Name, Text = tile.Text, Category = tile.Category,
+            Background = tile.Background, TextColor = tile.TextColor, Image = tile.Image,
+            Biome = tile.Biome, ExceptionType = tile.ExceptionType
+        };
+        preview = draft.Image.Data == null ? null : DataManager.ImageUrl(draft.ID);
+        fileRevision++;
+    }
+
+    private async Task Save()
+    {
+        if (reading) return;
+        try
+        {
+            var id = draft.ID;
+            if (Editing)
+            {
+                if (!DataManager.EditTileInDatabase(id, draft))
+                    throw new ArgumentException("The selected tile no longer exists.");
+                StartDraft(draft);
+            }
+            else
+            {
+                id = DataManager.AddTileToDatabase(draft);
+                StartDraft(null);
+            }
+            await Saved.InvokeAsync(id);
+            await Message.InvokeAsync(Editing ? "Tile updated." : "Tile added.");
+        }
+        catch (ArgumentException ex)
+        {
+            await Message.InvokeAsync(ex.Message);
+        }
+    }
+
+    private void RemoveImage()
+    {
+        draft.Image = new();
+        preview = null;
+        fileRevision++;
+    }
+
+    private async Task ReadImage(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > TileImages.MaxBytes)
+        {
+            await Message.InvokeAsync("Choose PNG, JPEG, GIF, or WebP up to 10 MB.");
+            return;
+        }
+
+        reading = true;
+        var token = lifetime.Token;
+        try
+        {
+            await using var stream = file.OpenReadStream(TileImages.MaxBytes, token);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, token);
+            token.ThrowIfCancellationRequested();
+            draft.Image = TileImages.Validate(buffer.ToArray());
+            preview = $"data:image/png;base64,{Convert.ToBase64String(draft.Image.Data!)}";
+            await Message.InvokeAsync("Image validated. Save the tile to apply it.");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or JSException)
+        {
+            if (!token.IsCancellationRequested)
+                await Message.InvokeAsync(ex is ArgumentException ? ex.Message : "The image could not be read. Try another file.");
+        }
+        finally
+        {
+            reading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

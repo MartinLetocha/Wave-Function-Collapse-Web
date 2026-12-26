@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using WaveFunctionCollapseWeb.Models;
+using Domains = System.Collections.Generic.Dictionary<(int X, int Y), System.Collections.Generic.HashSet<System.Guid>>;
 
 namespace WaveFunctionCollapseWeb.Algorithm;
 
@@ -10,8 +13,12 @@ namespace WaveFunctionCollapseWeb.Algorithm;
 /// </remarks>
 public sealed class InfiniteMapGenerator
 {
+    public const string AlgorithmVersion = "2.1.2";
     public const int ChunkSize = 20;
     private const int MaxAttempts = 8;
+    private const int MaxSavedDecisions = 32;
+    private const int MaxTraceEvents = 6_000;
+    private const double EntropyTolerance = 1e-12;
     private static readonly (int X, int Y)[] Directions = [(-1, 0), (1, 0), (0, -1), (0, 1)];
     private readonly Dictionary<Guid, HashSet<Guid>> rules = new();
     private readonly Dictionary<Guid, HashSet<Guid>[]> directionalRules = new();
@@ -23,31 +30,49 @@ public sealed class InfiniteMapGenerator
     private readonly GenerationOptions options;
     private readonly Guid[] tileTypes;
     private readonly string seed;
-    private CancellationToken cancellation;
     private readonly Dictionary<(int X, int Y), Guid> tiles = new();
     private readonly HashSet<(int X, int Y)> chunks = new();
     private readonly HashSet<(int X, int Y)> failedChunks = new();
 
     public IReadOnlyDictionary<(int X, int Y), Guid> Tiles => tiles;
     public int ChunkCount => chunks.Count;
+
     public RuleTile[] DescribeRules() => tileTypes.Select(id => new RuleTile(id)
     {
         Weight = frequencies[id], AllowedNeighbors = new(rules[id]),
         AllowedNeighborsWeighted = neighborCounts[id].Select(p => (p.Key, (float)p.Value)).ToHashSet(),
         AllowedNeighborsDirectional = directionalRules[id].Select(set => new HashSet<Guid>(set)).ToArray()
     }).ToArray();
+
     public GenerationStatistics Statistics { get; } = new();
     public List<SolverStep> Trace { get; } = new();
     public bool TraceTruncated { get; private set; }
-    private void Record((int X, int Y) p, string kind, HashSet<Guid> domain, string explanation, double? entropy = null)
+
+    private void Record((int X, int Y) p, string kind, HashSet<Guid> domain, string explanation,
+        double? entropy = null, int? restorePrefixLength = null)
     {
         if (!options.CaptureTrace) return;
-        if (Trace.Count >= 6000) { TraceTruncated = true; return; }
-        Trace.Add(new(p.X, p.Y, kind, tileTypes.Where(domain.Contains).ToArray(), entropy ?? Math.Log(Math.Max(1, domain.Count)), explanation));
+        if (Trace.Count >= MaxTraceEvents)
+        {
+            TraceTruncated = true;
+            return;
+        }
+        Trace.Add(new(p.X, p.Y, kind, tileTypes.Where(domain.Contains).ToArray(),
+            entropy ?? Math.Log(Math.Max(1, domain.Count)), explanation, restorePrefixLength));
     }
-    private static Dictionary<(int X, int Y), HashSet<Guid>> CopyCells(Dictionary<(int X, int Y), HashSet<Guid>> cells)
-        => cells.ToDictionary(p => p.Key, p => new HashSet<Guid>(p.Value));
-    private sealed record DecisionFrame(Dictionary<(int X, int Y), HashSet<Guid>> Cells, (int X, int Y) Position, List<Guid> Remaining, int HistoryCount);
+
+    // Propagation replaces reduced domains instead of modifying them. A snapshot
+    // can therefore share every unchanged set with the live search.
+    private sealed record DecisionFrame(Domains Cells, (int X, int Y) Position,
+        List<Guid> Remaining, int HistoryCount, int TraceCount);
+
+    private sealed class ChunkSearch(int backtrackLimit)
+    {
+        public Domains Cells { get; set; } = new(ChunkSize * ChunkSize);
+        public List<TilePlacement> History { get; } = new(ChunkSize * ChunkSize);
+        public List<DecisionFrame> Decisions { get; } = [];
+        public int BacktracksLeft { get; set; } = backtrackLimit;
+    }
 
     public InfiniteMapGenerator(IReadOnlyDictionary<(int X, int Y), Guid> input, string seed,
         GenerationOptions? options = null, IReadOnlyList<BiomeDefinition>? biomes = null)
@@ -114,7 +139,7 @@ public sealed class InfiniteMapGenerator
             for (int d = 0; d < 4; d++)
             {
                 // A permitted biome border also needs at least one legal tile pair.
-                if (biomeMembers[b.ID].Any(a => biomeMembers[neighbor.ID].Any(c => AllowedNeighbors(a, d).Contains(c) && AllowedNeighbors(c, d ^ 1).Contains(a))))
+                if (biomeMembers[b.ID].Any(a => biomeMembers[neighbor.ID].Any(c => CanTouch(a, c, d))))
                     rule.AllowedNeighborsDirectional[d].Add(neighbor.ID);
             }
             return rule;
@@ -127,7 +152,7 @@ public sealed class InfiniteMapGenerator
 
     public GenerationResult EnsureViewport(int x, int y, int width, int height, CancellationToken cancellationToken = default)
     {
-        cancellation = cancellationToken; cancellation.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         int lastX = checked(x + (width - 1));
@@ -139,14 +164,14 @@ public sealed class InfiniteMapGenerator
         for (int chunkY = ChunkCoordinate(y); chunkY <= ChunkCoordinate(lastY); chunkY++)
         for (int chunkX = ChunkCoordinate(x); chunkX <= ChunkCoordinate(lastX); chunkX++)
         {
-            cancellation.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             var chunk = (chunkX, chunkY);
             if (chunks.Contains(chunk))
                 continue;
 
             if (biomeMap != null)
             {
-                var macro = biomeMap.EnsureViewport(chunkX - 1, chunkY - 1, 3, 3, cancellation);
+                var macro = biomeMap.EnsureViewport(chunkX - 1, chunkY - 1, 3, 3, cancellationToken);
                 if (macro.Error != null)
                 {
                     error ??= "Biome rules cannot extend here. Check biome adjacency and tile borders on the Rules page.";
@@ -160,8 +185,21 @@ public sealed class InfiniteMapGenerator
                 for (int attempt = 0; attempt < MaxAttempts && generated == null; attempt++)
                 {
                     Statistics.Attempts++;
-                    if (options.CaptureTrace) { Trace.Clear(); TraceTruncated = false; }
-                    generated = GenerateChunk(chunkX, chunkY, new Random(ChunkSeed(chunkX, chunkY, attempt)));
+                    if (options.CaptureTrace)
+                    {
+                        Trace.Clear();
+                        TraceTruncated = false;
+                    }
+                    int decisionsBefore = Statistics.Decisions;
+                    var random = new Random(DeriveChunkSeed(seed, chunkX, chunkY, attempt));
+                    generated = GenerateChunk(chunkX, chunkY, random, cancellationToken);
+                    // A different random stream cannot change initial propagation.
+                    if (generated == null && Statistics.Decisions == decisionsBefore)
+                    {
+                        error ??= $"Cannot extend the map at chunk ({chunkX}, {chunkY}). " +
+                                  "The fixed borders or input rules conflict before the first choice. Check the rules or regenerate the surrounding map.";
+                        break;
+                    }
                 }
             }
 
@@ -187,17 +225,34 @@ public sealed class InfiniteMapGenerator
 
     public static int ChunkCoordinate(int coordinate) => (int)Math.Floor((double)coordinate / ChunkSize);
 
-    private GeneratedChunk? GenerateChunk(int chunkX, int chunkY, Random random)
+    private GeneratedChunk? GenerateChunk(int chunkX, int chunkY, Random random, CancellationToken cancellation)
     {
-        var cells = new Dictionary<(int X, int Y), HashSet<Guid>>();
-        // Record each singleton when it is first resolved, rather than revealing the
-        // final dictionary in row order. Failed attempts discard their local history.
-        var history = new List<TilePlacement>();
-        // Long bounds also allow chunks that straddle the limit of integer world coordinates.
+        int limit = options.Recovery == RecoveryStrategy.Backtracking ? Math.Clamp(options.BacktrackLimit, 0, 1000) : 0;
+        var search = new ChunkSearch(limit);
+        if (!InitializeDomains(search, chunkX, chunkY) || !Propagate(search, search.Cells.Keys, cancellation))
+            return null;
+
+        var candidates = new List<(int X, int Y)>();
+        while (SelectCell(search.Cells, candidates, random) is { } position)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            Observe(search, position, random);
+            if (!Propagate(search, [position], cancellation) && !TryBacktrack(search, random, cancellation))
+                return null;
+        }
+
+        return new GeneratedChunk(search.Cells.ToDictionary(c => c.Key, c => c.Value.Single()), search.History);
+    }
+
+    private bool InitializeDomains(ChunkSearch search, int chunkX, int chunkY)
+    {
+        // Use long bounds so the outermost chunks stop at the edge of the integer grid.
         long left = (long)chunkX * ChunkSize;
         long top = (long)chunkY * ChunkSize;
-        for (long y = Math.Max(int.MinValue, top); y < Math.Min((long)int.MaxValue + 1, top + ChunkSize); y++)
-        for (long x = Math.Max(int.MinValue, left); x < Math.Min((long)int.MaxValue + 1, left + ChunkSize); x++)
+        long right = Math.Min((long)int.MaxValue + 1, left + ChunkSize);
+        long bottom = Math.Min((long)int.MaxValue + 1, top + ChunkSize);
+        for (long y = Math.Max(int.MinValue, top); y < bottom; y++)
+        for (long x = Math.Max(int.MinValue, left); x < right; x++)
         {
             var position = ((int)x, (int)y);
             var possibilities = biomeMap == null ? new HashSet<Guid>(tileTypes)
@@ -209,97 +264,117 @@ public sealed class InfiniteMapGenerator
                     possibilities.IntersectWith(AllowedNeighbors(fixedType, direction ^ 1));
                     possibilities.RemoveWhere(type => !AllowedNeighbors(type, direction).Contains(fixedType));
                 }
-                else if (biomeMap != null && (ChunkCoordinate(neighbor.X), ChunkCoordinate(neighbor.Y)) != (chunkX, chunkY))
+                else if (biomeMap != null)
                 {
-                    var neighborTypes = biomeMembers[biomeMap.Tiles[(ChunkCoordinate(neighbor.X), ChunkCoordinate(neighbor.Y))]];
-                    possibilities.RemoveWhere(type => !neighborTypes.Any(n => AllowedNeighbors(type, direction).Contains(n) && AllowedNeighbors(n, direction ^ 1).Contains(type)));
+                    var adjacentChunk = (ChunkCoordinate(neighbor.X), ChunkCoordinate(neighbor.Y));
+                    if (adjacentChunk == (chunkX, chunkY)) continue;
+                    var neighborTypes = biomeMembers[biomeMap.Tiles[adjacentChunk]];
+                    possibilities.RemoveWhere(type => !neighborTypes.Any(n => CanTouch(type, n, direction)));
                 }
             }
-            if (possibilities.Count == 0) { Statistics.Contradictions++; Record(position, "Contradiction", possibilities, "No tile fits the fixed chunk or biome border."); return null; }
-            cells.Add(position, possibilities);
+
+            if (possibilities.Count == 0)
+            {
+                Statistics.Contradictions++;
+                Record(position, "Contradiction", possibilities, "No tile fits the fixed chunk or biome border.");
+                return false;
+            }
+            search.Cells.Add(position, possibilities);
             Record(position, "Initialize", possibilities, "Possible tiles after fixed border and biome constraints.");
             if (possibilities.Count == 1)
-                history.Add(new TilePlacement(position, possibilities.Single()));
+                search.History.Add(new(position, possibilities.Single()));
         }
-
-        // Propagate every fixed boundary before making any random choice.
-        if (!Propagate(cells, cells.Keys, history))
-            return null;
-
-        var decisions = new List<DecisionFrame>();
-        int backtracks = 0;
-        while (true)
-        {
-            cancellation.ThrowIfCancellationRequested();
-            double minimum = double.PositiveInfinity;
-            var candidates = new List<(int X, int Y)>();
-            foreach (var (position, possibilities) in cells)
-            {
-                if (possibilities.Count <= 1)
-                    continue;
-                if (options.Collapse == CollapseStrategy.Sequential)
-                {
-                    candidates.Add(position);
-                    break;
-                }
-                double entropy = options.Collapse == CollapseStrategy.Random ? 0
-                    : options.Instructions == TileInstructionMode.Weight
-                        ? Entropy(ChoiceWeights(position, possibilities, cells)) : possibilities.Count;
-                if (entropy > minimum + 1e-12)
-                    continue;
-                if (entropy < minimum - 1e-12)
-                {
-                    minimum = entropy;
-                    candidates.Clear();
-                }
-                candidates.Add(position);
-            }
-
-            if (candidates.Count == 0)
-                return new GeneratedChunk(cells.ToDictionary(c => c.Key, c => c.Value.Single()), history);
-
-            var chosen = options.Collapse == CollapseStrategy.Sequential ? candidates[0] : candidates[random.Next(candidates.Count)];
-            var choices = tileTypes.Where(cells[chosen].Contains).ToArray();
-            var chosenType = options.Instructions == TileInstructionMode.Weight
-                ? ChooseWeighted(choices, ChoiceWeights(chosen, cells[chosen], cells), random)
-                : choices[random.Next(choices.Length)];
-            if (options.Recovery == RecoveryStrategy.Backtracking)
-            {
-                if (decisions.Count == 32) decisions.RemoveAt(0);
-                decisions.Add(new(CopyCells(cells), chosen, choices.Where(t => t != chosenType).ToList(), history.Count));
-            }
-            Statistics.Decisions++;
-            Record(chosen, "Observe", cells[chosen], "Choose this cell, then select a tile from its remaining domain.", options.Instructions == TileInstructionMode.Weight ? Entropy(ChoiceWeights(chosen, cells[chosen], cells)) : Math.Log(cells[chosen].Count));
-            cells[chosen] = new HashSet<Guid> { chosenType };
-            Record(chosen, "Collapse", cells[chosen], "Random tile choice within the hard constraints.");
-            history.Add(new TilePlacement(chosen, chosenType));
-            if (!Propagate(cells, [chosen], history))
-            {
-                bool recovered = false;
-                while (decisions.Count > 0 && backtracks < Math.Clamp(options.BacktrackLimit, 0, 1000))
-                {
-                    var decision = decisions[^1];
-                    if (decision.Remaining.Count == 0) { decisions.RemoveAt(decisions.Count - 1); continue; }
-                    backtracks++; Statistics.Backtracks++;
-                    cells = CopyCells(decision.Cells);
-                    history.RemoveRange(decision.HistoryCount, history.Count - decision.HistoryCount);
-                    foreach (var cell in cells) Record(cell.Key, "Backtrack", cell.Value, "Restore domains before the previous choice.");
-                    int nextIndex = random.Next(decision.Remaining.Count);
-                    var next = decision.Remaining[nextIndex]; decision.Remaining.RemoveAt(nextIndex);
-                    cells[decision.Position] = new() { next };
-                    Statistics.Decisions++;
-                    history.Add(new(decision.Position, next));
-                    Record(decision.Position, "Collapse", cells[decision.Position], "Try an untried alternative after backtracking.");
-                    if (Propagate(cells, [decision.Position], history)) { recovered = true; break; }
-                }
-                if (!recovered) return null;
-            }
-        }
+        return true;
     }
 
-    private bool Propagate(Dictionary<(int X, int Y), HashSet<Guid>> cells,
-        IEnumerable<(int X, int Y)> changed, List<TilePlacement> history)
+    private (int X, int Y)? SelectCell(Domains cells, List<(int X, int Y)> candidates, Random random)
     {
+        candidates.Clear();
+        double minimum = double.PositiveInfinity;
+        foreach (var (position, possibilities) in cells)
+        {
+            if (possibilities.Count <= 1) continue;
+            if (options.Collapse == CollapseStrategy.Sequential) return position;
+
+            if (options.Collapse == CollapseStrategy.Entropy)
+            {
+                double score = options.Instructions == TileInstructionMode.Weight
+                    ? Entropy(ChoiceWeights(position, possibilities, cells)) : possibilities.Count;
+                if (score > minimum + EntropyTolerance) continue;
+                if (score < minimum - EntropyTolerance)
+                {
+                    minimum = score;
+                    candidates.Clear();
+                }
+            }
+            candidates.Add(position);
+        }
+        return candidates.Count == 0 ? null : candidates[random.Next(candidates.Count)];
+    }
+
+    private void Observe(ChunkSearch search, (int X, int Y) position, Random random)
+    {
+        var domain = search.Cells[position];
+        var choices = tileTypes.Where(domain.Contains).ToArray();
+        var weights = options.Instructions == TileInstructionMode.Weight
+            ? ChoiceWeights(position, domain, search.Cells) : null;
+        var chosen = weights == null ? choices[random.Next(choices.Length)] : ChooseWeighted(choices, weights, random);
+
+        if (search.BacktracksLeft > 0)
+        {
+            if (search.Decisions.Count == MaxSavedDecisions)
+                search.Decisions.RemoveAt(0);
+            var remaining = choices.Where(t => t != chosen).ToList();
+            search.Decisions.Add(new(new Domains(search.Cells), position, remaining, search.History.Count, Trace.Count));
+        }
+
+        if (options.CaptureTrace)
+            Record(position, "Observe", domain, "Choose this cell, then select a tile from its remaining domain.",
+                weights == null ? Math.Log(choices.Length) : Entropy(weights));
+        Collapse(search, position, chosen, "Random tile choice within the hard constraints.");
+    }
+
+    private void Collapse(ChunkSearch search, (int X, int Y) position, Guid type, string explanation)
+    {
+        Statistics.Decisions++;
+        search.Cells[position] = [type];
+        search.History.Add(new(position, type));
+        Record(position, "Collapse", search.Cells[position], explanation);
+    }
+
+    private bool TryBacktrack(ChunkSearch search, Random random, CancellationToken cancellation)
+    {
+        var decisions = search.Decisions;
+        while (decisions.Count > 0 && search.BacktracksLeft > 0)
+        {
+            var decision = decisions[^1];
+            if (decision.Remaining.Count == 0)
+            {
+                decisions.RemoveAt(decisions.Count - 1);
+                continue;
+            }
+
+            search.BacktracksLeft--;
+            Statistics.Backtracks++;
+            // Keep the frame in the 32-decision window until we revisit it. Its
+            // last alternative can take ownership of the dictionary itself.
+            search.Cells = decision.Remaining.Count == 1 ? decision.Cells : new Domains(decision.Cells);
+            search.History.RemoveRange(decision.HistoryCount, search.History.Count - decision.HistoryCount);
+            Record(decision.Position, "Backtrack", search.Cells[decision.Position],
+                "Restore all domains before the previous choice.", restorePrefixLength: decision.TraceCount);
+
+            int index = random.Next(decision.Remaining.Count);
+            var next = decision.Remaining[index];
+            decision.Remaining.RemoveAt(index);
+            Collapse(search, decision.Position, next, "Try an untried alternative after backtracking.");
+            if (Propagate(search, [decision.Position], cancellation)) return true;
+        }
+        return false;
+    }
+
+    private bool Propagate(ChunkSearch search, IEnumerable<(int X, int Y)> changed, CancellationToken cancellation)
+    {
+        var cells = search.Cells;
         var queue = new Queue<(int X, int Y)>(changed);
         var queued = new HashSet<(int X, int Y)>(queue);
         while (queue.TryDequeue(out var position))
@@ -308,33 +383,41 @@ public sealed class InfiniteMapGenerator
             queued.Remove(position);
             foreach (var (neighbor, direction) in Neighbors(position))
             {
-                if (!cells.TryGetValue(neighbor, out var possibilities))
-                    continue;
+                if (!cells.TryGetValue(neighbor, out var previous)) continue;
+
                 var allowed = new HashSet<Guid>();
                 foreach (var type in cells[position])
                     allowed.UnionWith(AllowedNeighbors(type, direction));
-                int previousCount = possibilities.Count;
-                possibilities.IntersectWith(allowed);
-                if (possibilities.Count < previousCount)
+                allowed.IntersectWith(previous);
+                if (allowed.Count == previous.Count) continue;
+
+                cells[neighbor] = allowed;
+                Statistics.Propagations++;
+                Statistics.RemovedPossibilities += previous.Count - allowed.Count;
+                if (options.CaptureTrace)
+                    Record(neighbor, allowed.Count == 0 ? "Contradiction" : "Propagate", allowed,
+                        $"Remove unsupported tiles because of ({position.X}, {position.Y}).");
+                if (allowed.Count == 0)
                 {
-                    Statistics.Propagations++; Statistics.RemovedPossibilities += previousCount - possibilities.Count;
-                    Record(neighbor, possibilities.Count == 0 ? "Contradiction" : "Propagate", possibilities, $"Remove unsupported tiles because of ({position.X}, {position.Y}).");
+                    Statistics.Contradictions++;
+                    return false;
                 }
-                if (possibilities.Count == 0) { Statistics.Contradictions++; return false; }
-                if (previousCount > 1 && possibilities.Count == 1)
-                    history.Add(new TilePlacement(neighbor, possibilities.Single()));
-                if (possibilities.Count < previousCount && queued.Add(neighbor))
+                if (allowed.Count == 1)
+                    search.History.Add(new(neighbor, allowed.Single()));
+                if (queued.Add(neighbor))
                     queue.Enqueue(neighbor);
             }
         }
         return true;
     }
 
+    private bool CanTouch(Guid tile, Guid neighbor, int direction) =>
+        AllowedNeighbors(tile, direction).Contains(neighbor) && AllowedNeighbors(neighbor, direction ^ 1).Contains(tile);
+
     private HashSet<Guid> AllowedNeighbors(Guid type, int direction) =>
         options.Instructions == TileInstructionMode.Directional ? directionalRules[type][direction] : rules[type];
 
-    private double[] ChoiceWeights((int X, int Y) position, HashSet<Guid> possibilities,
-        Dictionary<(int X, int Y), HashSet<Guid>> cells)
+    private double[] ChoiceWeights((int X, int Y) position, HashSet<Guid> possibilities, Domains cells)
     {
         var resolvedNeighbors = new List<Guid>();
         foreach (var (neighbor, _) in Neighbors(position))
@@ -388,18 +471,29 @@ public sealed class InfiniteMapGenerator
         }
     }
 
-    private int ChunkSeed(int x, int y, int attempt)
+    internal static int DeriveChunkSeed(string worldSeed, int x, int y, int attempt)
     {
-        // Stable FNV-1a instead of string.GetHashCode(), which changes between processes.
-        unchecked
-        {
-            uint hash = 2166136261;
-            foreach (char character in seed)
-                hash = (hash ^ character) * 16777619;
-            hash = (hash ^ (uint)x) * 16777619;
-            hash = (hash ^ (uint)y) * 16777619;
-            return (int)((hash ^ (uint)attempt) * 16777619);
-        }
+        // Random(int) folds s and -s onto the same stream. The former 32-bit FNV
+        // coordinate arithmetic produced that alias systematically for mirrored
+        // chunks. Hash the whole, unambiguous tuple before reducing its range.
+        // Explicit little-endian UTF-16 code units preserve every .NET string,
+        // including embedded NULs and unpaired surrogates, across processes/CPUs.
+        ReadOnlySpan<byte> tag = "WFC/chunk/v2.1"u8;
+        byte[] payload = new byte[checked(tag.Length + 16 + 2 * worldSeed.Length)];
+        tag.CopyTo(payload);
+        Span<byte> tuple = payload.AsSpan(tag.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(tuple, worldSeed.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(tuple[4..], x);
+        BinaryPrimitives.WriteInt32LittleEndian(tuple[8..], y);
+        BinaryPrimitives.WriteInt32LittleEndian(tuple[12..], attempt);
+        for (int i = 0; i < worldSeed.Length; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(tuple[(16 + 2 * i)..], worldSeed[i]);
+        Span<byte> digest = stackalloc byte[32];
+        SHA256.HashData(payload, digest);
+        // Use 0..Int32.MaxValue-1: no sign aliases and no MaxValue endpoint.
+        // This finite seed space still permits accidental collisions; distinct
+        // derived seeds are not a proof of independent random streams.
+        return (int)(BinaryPrimitives.ReadUInt64LittleEndian(digest) % int.MaxValue);
     }
 
     private sealed record GeneratedChunk(Dictionary<(int X, int Y), Guid> Tiles, List<TilePlacement> History);

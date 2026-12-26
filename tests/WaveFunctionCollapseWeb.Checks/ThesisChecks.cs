@@ -32,11 +32,11 @@ internal static class ThesisChecks
             var images = new TileImageRegistry(); first.AttachImages(images); second.AttachImages(images);
             var a = first.tilePalette[0]; var b = second.tilePalette[0];
             first.EditTileInDatabase(a, first.GetTileFromDb(a)); second.EditTileInDatabase(b, second.GetTileFromDb(b));
-            first.InvokeSettingsChangeEvent(9, "private seed");
-            first.InvokeSettingsChangeEvent(2, "Coast");
+            first.TrySetSetting(Setting.Seed, "private seed");
+            first.TrySetSetting(Setting.Template, "Coast");
             first.Rules.SaveTile(new RuleTile(a));
             await first.Generator.GenerateAsync();
-            Assert(second.Generator.Seed != first.Generator.Seed && second.viewTiles.Count == 0 && second.tiles.Count == 0 && !second.Rules.HasTileRule(a), "Workspace state leaked.");
+            Assert(second.Generator.Seed != first.Generator.Seed && second.InputTiles.Count == 0 && second.OutputTiles.Count == 0 && !second.Rules.HasTileRule(a), "Workspace state leaked.");
             var controller = new ApiController(images);
             Assert(controller.TileImage(first.WorkspaceId,a) is FileContentResult && controller.TileImage(second.WorkspaceId,a) is NotFoundResult, "Image ownership leaked.");
             first.Dispose();
@@ -60,22 +60,66 @@ internal static class ThesisChecks
             using var state = Workspace(); var id = state.tilePalette[0];
             state.BeginStroke(); state.PaintInput((0,0),id); state.PaintInput((1,0),id);
             state.BeginStroke(); state.Eraser=true; state.PaintInput((0,0),id);
-            Assert(state.viewTiles.Count == 1,"Eraser failed."); state.UndoInput();
-            Assert(state.viewTiles.Count == 2,"Stroke undo failed."); state.ClearInput(); state.UndoInput();
-            Assert(state.viewTiles.Count == 2,"Clear undo failed."); state.Eraser=false;
+            Assert(state.InputTiles.Count == 1,"Eraser failed."); state.UndoInput();
+            Assert(state.InputTiles.Count == 2,"Stroke undo failed."); state.ClearInput(); state.UndoInput();
+            Assert(state.InputTiles.Count == 2,"Clear undo failed."); state.Eraser=false;
             state.Rules.SaveTile(state.Rules.Unrestricted(state.tilePalette[1], state.tilePalette));
             await state.Generator.GenerateAsync(); await state.DeleteTileAsync(id);
-            Assert(!state.tileDatabase.ContainsKey(id) && !state.tilePalette.Contains(id) && state.paintingTile.ID != id && !state.viewTiles.Values.Contains(id),"Editor retains deleted tile.");
+            Assert(!state.tileDatabase.ContainsKey(id) && !state.tilePalette.Contains(id) && state.paintingTile.ID != id && !state.InputTiles.Values.Contains(id),"Editor retains deleted tile.");
             Assert(state.Rules.CustomTiles().All(r=>!r.AllowedNeighbors.Contains(id) && r.AllowedNeighborsDirectional.All(d=>!d.Contains(id)) && r.AllowedNeighborsWeighted.All(p=>p.Item1!=id)),"Rules retain deleted tile.");
-            Assert(state.Rules.SnapshotBiomes().All(b=>!b.Tiles.Contains(id)) && state.tiles.Count==0 && state.Generator.Recipe==null,"Biome or world retains deleted tile.");
+            Assert(state.Rules.SnapshotBiomes().All(b=>!b.Tiles.Contains(id)) && state.OutputTiles.Count==0 && state.Generator.Recipe==null,"Biome or world retains deleted tile.");
             Reject(() => state.CreateTemplate("Coast"));
             using var templated = Workspace();
             var retained = templated.tilePalette[1];
             templated.BeginStroke(); templated.PaintInput((2,2), retained);
-            templated.InvokeSettingsChangeEvent(2,"Coast");
+            templated.TrySetSetting(Setting.Template, "Coast");
             await templated.DeleteTileAsync(templated.tileDatabase.Values.Single(t=>t.Name=="Grass").ID);
-            templated.InvokeSettingsChangeEvent(2,"None");
-            Assert(templated.viewTiles.Count==1 && templated.viewTiles[(2,2)]==retained,"Deleting another tile lost the saved manual drawing.");
+            templated.TrySetSetting(Setting.Template, "None");
+            Assert(templated.InputTiles.Count==1 && templated.InputTiles[(2,2)]==retained,"Deleting another tile lost the saved manual drawing.");
+        });
+        await Check("template palettes survive deletion, small catalogs and project reload", async () =>
+        {
+            using var state = Workspace();
+            using var restored = Workspace();
+            foreach (string name in new[] { "Rock", "Tree", "Road", "Building" })
+            {
+                var removed = state.tileDatabase.Values.Single(t => t.Name == name).ID;
+                await state.DeleteTileAsync(removed);
+                Assert(state.TrySetSetting(Setting.Template, "River"), "Deleting an unrelated tile disabled River.");
+                Assert(state.tilePalette.Length == 5 && state.tilePalette.All(id => state.GetTileFromDb(id).ID == id),
+                    "Template left a dangling palette reference.");
+                await restored.LoadProjectAsync(state.SaveProject());
+                Assert(restored.tilePalette.SequenceEqual(state.tilePalette) && !restored.AvailableTemplates.Contains("Forest"),
+                    "Reload lost the palette or reenabled a missing template.");
+                Reject(() => restored.CreateTemplate("Forest"));
+                state.TrySetSetting(Setting.Template, "None");
+            }
+        });
+        await Check("undo retains the active template and previous manual workspace", async () =>
+        {
+            using var state = Workspace();
+            state.offsetX = -2; state.offsetY = 3; state.width = 11; state.height = 9;
+            var palette = state.tilePalette.ToArray();
+            state.paintingTile = state.GetTileFromDb(palette[1]);
+            state.BeginStroke(); state.PaintInput((-2,3), palette[1]);
+            state.TrySetSetting(Setting.Template, "River");
+            var river = state.InputTiles.ToDictionary();
+            state.BeginStroke(); state.PaintInput((2,0), state.paintingTile.ID);
+            state.UndoInput();
+            Assert(Equals(state.settings[Setting.Template], "River") && river.All(p => state.InputTiles[p.Key] == p.Value),
+                "Undo dropped template state.");
+            using var copy = Workspace();
+            await copy.LoadProjectAsync(state.SaveProject());
+            foreach (var editor in new[] { state, copy })
+            {
+                editor.TrySetSetting(Setting.Template, "None");
+                Assert(editor.InputTiles.Count == 1 && editor.InputTiles[(-2,3)] == palette[1] &&
+                    (editor.offsetX,editor.offsetY,editor.width,editor.height) == (-2,3,11,9) &&
+                    editor.tilePalette.SequenceEqual(palette) && editor.paintingTile.ID == palette[1],
+                    "Returning to None lost the manual workspace.");
+                editor.UndoInput();
+                Assert(Equals(editor.settings[Setting.Template], "River") && editor.InputTiles.Count == 64, "Undo of template switch failed.");
+            }
         });
         await Check("manual coastal input produces mixed biome chunks with the default seed", async () =>
         {
@@ -86,29 +130,31 @@ internal static class ThesisChecks
             for (int y = 0; y < 2; y++)
             for (int x = 0; x < coast.Length; x++)
                 state.PaintInput((x, y), coast[x]);
-            state.InvokeSettingsChangeEvent(4, true);
+            state.TrySetSetting(Setting.Biomes, true);
             await state.Generator.GenerateAsync();
             await state.Generator.CheckOutputChangeAsync(-20, -120, 60, 128);
 
             const int size = InfiniteMapGenerator.ChunkSize;
-            var chunks = state.tiles.GroupBy(t => (InfiniteMapGenerator.ChunkCoordinate(t.Key.Item1), InfiniteMapGenerator.ChunkCoordinate(t.Key.Item2))).ToArray();
+            var chunks = state.OutputTiles.GroupBy(t => (InfiniteMapGenerator.ChunkCoordinate(t.Key.Item1), InfiniteMapGenerator.ChunkCoordinate(t.Key.Item2))).ToArray();
             Assert(state.Generator.GenerationError == null && chunks.Length == 21 && chunks.All(c => c.Count() == size * size), "Coastal generation left holes.");
             int uniform = chunks.Count(c => c.Select(t => t.Value).Distinct().Count() == 1);
             Assert(uniform == 0, $"{uniform} of the {chunks.Length} coastal chunks contained only one terrain type.");
-            Assert(state.tiles.Values.ToHashSet().SetEquals(coast), "The coastal world lost a terrain type.");
-            foreach (var ((x, y), _) in state.tiles.Where(t => t.Value == ids["Grass"]))
+            Assert(state.OutputTiles.Values.ToHashSet().SetEquals(coast), "The coastal world lost a terrain type.");
+            foreach (var ((x, y), _) in state.OutputTiles.Where(t => t.Value == ids["Grass"]))
                 foreach (var neighbor in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) })
-                    Assert(state.tiles.GetValueOrDefault(neighbor) != ids["Water"], "Grass touched water across a tile or chunk border.");
+                    Assert(state.OutputTiles.GetValueOrDefault(neighbor) != ids["Water"], "Grass touched water across a tile or chunk border.");
 
             using var restored = Workspace();
             await restored.LoadProjectAsync(state.SaveProject());
-            Assert(state.tiles.Count == restored.tiles.Count && state.tiles.All(t => restored.tiles[t.Key] == t.Value), "The saved biome map changed on load.");
+            Assert(state.OutputTiles.Count == restored.OutputTiles.Count && state.OutputTiles.All(t => restored.OutputTiles[t.Key] == t.Value), "The saved biome map changed on load.");
 
-            var olderRecipe = state.Generator.Recipe! with { Biomes = state.Rules.SnapshotBiomes() };
-            await restored.Generator.RestoreWorldAsync(olderRecipe, state.Generator.Route, 100);
-            Assert(restored.tiles.Where(t => InfiniteMapGenerator.ChunkCoordinate(t.Key.Item1) == 0 &&
-                InfiniteMapGenerator.ChunkCoordinate(t.Key.Item2) == -6).Count(t => t.Value == ids["Grass"]) == size * size,
-                "Replaying a previously saved recipe changed its grass region.");
+            var explicitRecipe = state.Generator.Recipe! with { Biomes = state.Rules.SnapshotBiomes() };
+            await restored.Generator.RestoreWorldAsync(explicitRecipe, state.Generator.Route, 100);
+            // Algorithm 2.1 golden location for the explicit, unfiltered recipe.
+            // Version 2.0 project imports are rejected, not silently regenerated.
+            Assert(restored.OutputTiles.Where(t => InfiniteMapGenerator.ChunkCoordinate(t.Key.Item1) == 1 &&
+                InfiniteMapGenerator.ChunkCoordinate(t.Key.Item2) == -4).Count(t => t.Value == ids["Grass"]) == size * size,
+                "Replaying the explicit biome recipe changed its version 2.1 grass region.");
         });
         await Check("sample biome selection preserves authored terrain and biome borders", () =>
         {
@@ -134,37 +180,37 @@ internal static class ThesisChecks
         {
             using var source = Workspace(); using var restored = Workspace();
             source.BeginStroke(); source.PaintInput((0,0), source.tilePalette[0]);
-            source.InvokeSettingsChangeEvent(2,"Coast"); source.InvokeSettingsChangeEvent(9,"round-trip");
+            source.TrySetSetting(Setting.Template, "Coast"); source.TrySetSetting(Setting.Seed, "round-trip");
             source.Generator.CaptureTrace = true; source.Generator.Recovery = RecoveryStrategy.Backtracking;
             await source.Generator.GenerateAsync();
             await source.Generator.CheckOutputChangeAsync(-20,0,20,20);
             await source.Generator.CheckOutputChangeAsync(20,20,20,20);
             source.SetOutputTimeValue(43);
-            var original = source.tiles.ToDictionary();
-            source.InvokeSettingsChangeEvent(9,"edited later");
+            var original = source.OutputTiles.ToDictionary();
+            source.TrySetSetting(Setting.Seed, "edited later");
             source.BeginStroke(); source.PaintInput((99,99),source.tilePalette[1]);
             var rule=source.Rules.Unrestricted(source.tilePalette[0],source.tilePalette);
             rule.Weight=3.5; rule.AllowedNeighborsWeighted=[(source.tilePalette[1],2.75f)]; source.Rules.SaveTile(rule);
             await restored.LoadProjectAsync(source.SaveProject());
-            Assert(original.Count==restored.tiles.Count && original.All(p=>restored.tiles[p.Key]==p.Value),"Reconstruction changed generated tiles.");
-            Assert(restored.Generator.Recipe!.Seed=="round-trip" && restored.Generator.Seed=="edited later" && restored.viewTiles.ContainsKey((99,99)),"Current edits replaced frozen generation settings.");
+            Assert(original.Count==restored.OutputTiles.Count && original.All(p=>restored.OutputTiles[p.Key]==p.Value),"Reconstruction changed generated tiles.");
+            Assert(restored.Generator.Recipe!.Seed=="round-trip" && restored.Generator.Seed=="edited later" && restored.InputTiles.ContainsKey((99,99)),"Current edits replaced frozen generation settings.");
             Assert(restored.Generator.Route.SequenceEqual(source.Generator.Route) && restored.OutputTimeValue==43,"Route or replay changed.");
             Assert(restored.Rules.CustomTiles().Single().AllowedNeighborsWeighted.Single().Item2==2.75f,"Tuple weights did not round trip.");
             await source.Generator.CheckOutputChangeAsync(0,-20,20,20); await restored.Generator.CheckOutputChangeAsync(0,-20,20,20);
-            Assert(source.tiles.All(p=>restored.tiles[p.Key]==p.Value),"Restored world extension diverged.");
-            restored.InvokeSettingsChangeEvent(2,"None");
-            Assert(restored.viewTiles.Count==1 && restored.viewTiles.ContainsKey((0,0)),"Original manual drawing was lost.");
+            Assert(source.OutputTiles.All(p=>restored.OutputTiles[p.Key]==p.Value),"Restored world extension diverged.");
+            restored.TrySetSetting(Setting.Template, "None");
+            Assert(restored.InputTiles.Count==1 && restored.InputTiles.ContainsKey((0,0)),"Original manual drawing was lost.");
         });
         await Check("reset and empty-world restore clear output, diagnostics, and stale errors", async () =>
         {
             using var state = Workspace();
-            state.InvokeSettingsChangeEvent(2, "Coast");
+            state.TrySetSetting(Setting.Template, "Coast");
             state.Generator.CaptureTrace = true;
             await state.Generator.GenerateAsync();
-            Assert(state.tiles.Count > 0 && state.Generator.Trace.Count > 0, "Test world was not generated.");
+            Assert(state.OutputTiles.Count > 0 && state.Generator.Trace.Count > 0, "Test world was not generated.");
 
             await state.Generator.ResetAsync();
-            Assert(state.tiles.Count == 0 && !state.Generator.HasGeneratedMap && state.Generator.Recipe == null &&
+            Assert(state.OutputTiles.Count == 0 && !state.Generator.HasGeneratedMap && state.Generator.Recipe == null &&
                 state.Generator.Route.Count == 0 && state.Generator.Trace.Count == 0 && !state.Generator.TraceTruncated &&
                 state.GenerationStepCount == 0 && state.OutputTimeValue == 100, "Reset retained world state.");
 
@@ -172,8 +218,26 @@ internal static class ThesisChecks
             await state.Generator.GenerateAsync();
             Assert(state.Generator.GenerationError != null, "Empty input did not produce an error.");
             await state.Generator.RestoreWorldAsync(null, [], 43);
-            Assert(state.Generator.GenerationError == null && state.OutputTimeValue == 43 && state.tiles.Count == 0,
+            Assert(state.Generator.GenerationError == null && state.OutputTimeValue == 43 && state.OutputTiles.Count == 0,
                 "Restoring an empty world retained an old error or ignored the saved replay position.");
+        });
+        await Check("timed replay restores exact placements and imports legacy slider-only projects", async () =>
+        {
+            using var state = Workspace(); using var restored = Workspace();
+            state.TrySetSetting(Setting.Template, "River"); state.TrySetSetting(Setting.Instructions, "Directional");
+            await state.Generator.GenerateAsync();
+            state.BeginPlayback(); state.AdvancePlayback(TimeSpan.FromSeconds(2), 100);
+            Assert(state.VisibleGenerationStepCount == 200 && state.OutputTimeValue == 50, "Unexpected playback fixture.");
+            var saved = state.SaveProject();
+            await restored.LoadProjectAsync(saved);
+            var visible = restored.GetOutputViewport(0,0,20,20);
+            Assert(!restored.IsPlaybackRunning && restored.VisibleGenerationStepCount == 200 && visible.Count == 200 &&
+                state.GetOutputViewport(0,0,20,20).All(p => visible[p.Key] == p.Value), "Replay lost placements during import.");
+            var legacy = System.Text.Json.Nodes.JsonNode.Parse(saved)!.AsObject();
+            legacy.Remove("PlaybackProgress"); legacy["AlgorithmVersion"] = "2.1";
+            await restored.LoadProjectAsync(legacy.ToJsonString());
+            Assert(restored.VisibleGenerationStepCount == 197 && restored.OutputTimeValue == 50,
+                "Legacy slider position changed.");
         });
         await Check("invalid project imports are rejected before workspace mutation", async () =>
         {
@@ -189,7 +253,10 @@ internal static class ThesisChecks
             await Invalid(d=>d.Rules=[null!]);
             await Invalid(d=>d.Tiles[0].Image.Data="fake image"u8.ToArray());
             await Invalid(d=>d.Settings[10]=JsonSerializer.SerializeToElement("invalid"));
+            await Invalid(d=>d.PlaybackProgress=1.01);
+            await Invalid(d=>d.PlaybackProgress=-0.1);
             await Invalid(d=>d.Schema=999);
+            await Invalid(d=>d.AlgorithmVersion="2.0");
             await Invalid(d=>d.Runtime="99.0.0");
             await Invalid(d=>d.Tiles[1].Name=d.Tiles[0].Name);
         });
@@ -206,6 +273,8 @@ internal static class ThesisChecks
             var impossible=new InfiniteMapGenerator(new Dictionary<(int,int),Guid>{[(0,0)]=state.tilePalette[0]},"bad",new(CaptureTrace:true));
             impossible.EnsureViewport(0,0,20,20);
             Assert(impossible.Trace.Any(s=>s.Kind=="Contradiction"&&s.Possibilities.Length==0),"Missing contradiction event.");
+            Assert(impossible.Statistics.Attempts == 1 && impossible.Statistics.Decisions == 0,
+                "Initial propagation retried a fixed contradiction.");
             return Task.CompletedTask;
         });
         await Check("bounded backtracking recovers contradictions and preserves committed seams", () =>
@@ -219,6 +288,19 @@ internal static class ThesisChecks
             Assert(result.Error==null && map.Statistics.Backtracks>0 && map.Statistics.Attempts==1,"Fixture did not recover within its first attempt.");
             Assert(result.History.Count==400 && result.History.Select(p=>p.Position).Distinct().Count()==400 && result.History.All(p=>map.Tiles[p.Position]==p.TileId),"Rolled-back choices leaked into placement history.");
             Assert(map.Trace.Any(s=>s.Kind=="Backtrack") && map.Trace.Any(s=>s.Kind=="Contradiction"),"Recovery trace is incomplete.");
+            Assert(!map.TraceTruncated && map.Trace.Count(s => s.Kind == "Backtrack") == map.Statistics.Backtracks,
+                "Each rollback must produce one trace event.");
+            foreach (var index in Enumerable.Range(0, map.Trace.Count).Where(i => map.Trace[i].Kind == "Backtrack"))
+            {
+                int prefix = map.Trace[index].RestorePrefixLength ?? throw new InvalidOperationException("Missing restore target.");
+                var original = SolverStep.DomainsAt(map.Trace, prefix - 1);
+                var restored = SolverStep.DomainsAt(map.Trace, index);
+                Assert(original.Count == 400 && restored.Count == 400 &&
+                    original.All(p => restored[p.Key].Possibilities.SequenceEqual(p.Value.Possibilities)),
+                    "Rollback exposed a partially restored domain grid.");
+            }
+            var final = SolverStep.DomainsAt(map.Trace, map.Trace.Count - 1);
+            Assert(map.Tiles.All(p => final[p.Key].Possibilities.Single() == p.Value), "Final trace disagrees with the map.");
             var before=map.Tiles.ToDictionary(); map.EnsureViewport(20,0,20,20);
             Assert(before.All(p=>map.Tiles[p.Key]==p.Value),"Backtracking rewrote a committed chunk.");
             Assert(Experiments.Measure(map.Tiles,map.DescribeRules(),TileInstructionMode.Directional).Violations==0,"Recovery produced invalid seams.");
@@ -236,7 +318,7 @@ internal static class ThesisChecks
             Assert(results.Count==19 && results.All(r=>r.Success&&r.CachedTiles==1600&&r.AdjacencyViolations==0&&r.Regions==1&&r.LargestRegionFraction==1),"Experiment matrix or quality metrics incorrect.");
             Assert(results.All(r=>r.AllocatedBytes>0 && r.Milliseconds>=0),"Missing resource measurements.");
             var failed=await Experiments.RunAsync([new("isolated",[input[0]])],new(1,[40],false,false));
-            Assert(failed.Count==9 && failed.All(r=>!r.Success&&r.Attempts==32&&r.Error!=null),"Failed runs skipped route chunks or disappeared.");
+            Assert(failed.Count==9 && failed.All(r=>!r.Success&&r.Attempts==4&&r.Error!=null),"Failed runs skipped route chunks or retried a fixed contradiction.");
             var csv=Experiments.Csv(results);
             Assert(csv.Contains("algorithm_version,runtime,build")&&csv.Contains("allocated_bytes")&&csv.Split('\n',StringSplitOptions.RemoveEmptyEntries).Length==20,"CSV incomplete.");
             using var cancelled=new CancellationTokenSource(); cancelled.Cancel();

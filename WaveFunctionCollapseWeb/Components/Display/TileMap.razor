@@ -3,198 +3,206 @@
 @using WaveFunctionCollapseWeb.Algorithm
 @using WaveFunctionCollapseWeb.Data
 @using WaveFunctionCollapseWeb.Models
-
 @implements IDisposable
 @inject IJSRuntime JS
 
-<div class="map-shell" style="--map-width: @(displayWidth)vh; aspect-ratio: @displayWidth / @displayHeight">
-    <div class="zoom-display not-selectable" style="width: 100%; position: absolute; z-index: 1; color: white;"><span style="margin-left: 10px;">@offsetX,@offsetY</span> <span style="margin-right: 10px;">@Width x @Height</span></div>
-    <div class="wrapper"
-         id="tileMap"
-         @ref="tileRef"
-         @onwheel="OnWheel"
-         @onpointerdown="OnMouseDown"
-         @onpointerup="OnMouseUp"
-         @onpointermove="OnMouseMove"
-         @onpointerleave="OnMouseLeave"
-         oncontextmenu="return false;"
-         @onwheel:preventDefault="true"
-         style="grid-template-columns: repeat(@Width, minmax(0, 1fr)); grid-template-rows: repeat(@Height, minmax(0, 1fr)); font-size: @(FontSize)vh">
-        <MapCells Tiles="viewTiles" X="offsetX" Y="offsetY" Width="Width" Height="Height" />
+<div class="map-shell" style="--map-width: @(DisplayWidth)vh; aspect-ratio: @DisplayWidth / @DisplayHeight">
+    <div class="zoom-display not-selectable">
+        <span>@view.X,@view.Y</span>
+        <span>@view.Width x @view.Height</span>
     </div>
-
+    <div class="wrapper" id="@(Output ? "outputTileMap" : "tileMap")" @ref="element"
+         @onwheel="Zoom" @onwheel:preventDefault
+         @onpointerdown="Press" @onpointerup="Release" @onpointermove="Move"
+         @onpointerleave="EndDrag" @onpointercancel="EndDrag" oncontextmenu="return false;"
+         style="grid-template-columns: repeat(@view.Width, minmax(0, 1fr)); grid-template-rows: repeat(@view.Height, minmax(0, 1fr)); font-size: @(FontSize)vh">
+        <MapCells Tiles="visible" X="view.X" Y="view.Y" Width="view.Width" Height="view.Height" />
+    </div>
 </div>
+@if (inputFull)
+{
+    <p class="validation-message" role="alert">The drawing has 10,000 cells. Erase some cells before adding more.</p>
+}
 
 @code {
-    [Parameter] public int displayWidth { get; set; } = 50;
-    [Parameter] public int displayHeight { get; set; } = 50;
-    private string FontSize => (displayWidth / (decimal)Width / 3).ToString(CultureInfo.InvariantCulture);
+    [Parameter] public int DisplayWidth { get; set; } = 50;
+    [Parameter] public int DisplayHeight { get; set; } = 50;
+    [Parameter] public bool Output { get; set; }
 
-    //what is shown
-    private Dictionary<(int, int), Guid> viewTiles = new();
-
-int Width = 8;
-    int Height = 8;
-
-    //dragging
-    private bool isDragging = false;
-    private Point startDrag = new(0, 0);
-    private int offsetX = 0;
-    private int offsetY = 0;
-    private bool didPan;
-    private bool pendingStroke;
-    private Point mapSize = new(400,400);
+    private ElementReference element;
+    private ViewportRequest view = new(0, 0, 8, 8);
+    private Dictionary<(int, int), Guid> visible = new();
+    private Drag? drag;
+    private Point size = new(400, 400);
+    private bool inputFull;
+    private bool loading;
+    private bool viewportPending;
     private bool disposed;
-    private bool isRightClick = false;
-    
-    //options
-    private double Sensitivity => Math.Max(0.1, Convert.ToDouble(DataManager.settings[0]));
-    private int TileLimit => Math.Max(1, Convert.ToInt32(DataManager.settings[1]));
 
-    //for JS
-    private ElementReference tileRef;
+    private string FontSize => (DisplayWidth / (decimal)view.Width / 3).ToString(CultureInfo.InvariantCulture);
+    private double Sensitivity => (double)DataManager.settings[Setting.DragSensitivity];
+    private int TileLimit => (int)DataManager.settings[Setting.TileLimit];
 
-    protected override void OnInitialized()
+    private sealed class Drag(MouseEventArgs press)
     {
-        DataManager.OnInputChange += RefreshInput;
-        ReadInput();
+        public double X = press.ScreenX;
+        public double Y = press.ScreenY;
+        public bool Painting => press.Button == 2;
+        public bool Panned;
+        public bool StrokeStarted;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Output)
+        {
+            DataManager.OnDisplayChange += Refresh;
+            await SetView(new(DataManager.offsetXOutput, DataManager.offsetYOutput,
+                DataManager.widthOutput, DataManager.heightOutput));
+        }
+        else
+        {
+            DataManager.OnInputChange += Refresh;
+            ReadInput();
+        }
     }
 
     private void ReadInput()
     {
-        Width = Height = 8;
-        if (DataManager.width != 0)
-        {
-            Width = DataManager.width;
-            Height = DataManager.height;
-        }
-
-        Width = Math.Clamp(Width, 1, TileLimit);
-        Height = Math.Clamp(Height, 1, TileLimit);
-
-        offsetX = DataManager.offsetX;
-        offsetY = DataManager.offsetY;
-        viewTiles = DataManager.viewTiles;
+        EndDrag();
+        inputFull = false;
+        view = Clamp(new(DataManager.offsetX, DataManager.offsetY, DataManager.width, DataManager.height));
+        visible = DataManager.InputTiles;
     }
 
-    private void RefreshInput()
+    private void Refresh()
     {
-        if (disposed)
-            return;
+        if (disposed) return;
         _ = InvokeAsync(() =>
         {
-            if (disposed)
-                return;
-            isDragging = isRightClick = false;
-            ReadInput();
+            if (disposed) return;
+            if (Output) ReadOutput();
+            else ReadInput();
             StateHasChanged();
         });
     }
 
+    private async Task Press(MouseEventArgs e)
+    {
+        if (e.Button != 0 && (e.Button != 2 || Output)) return;
+
+        // A release can arrive while the browser is measuring the grid.
+        drag = new Drag(e);
+        if (drag.Painting)
+            await Paint(e, drag);
+        else
+            size = await JS.InvokeAsync<Point>("mapCoordinates.getSize", element);
+    }
+
+    private void EndDrag() => drag = null;
+
+    private async Task Release(MouseEventArgs e)
+    {
+        var current = drag;
+        EndDrag();
+        if (!Output && e.Button == 0 && current is { Painting: false, Panned: false })
+            await Paint(e, current);
+    }
+
+    private async Task Move(MouseEventArgs e)
+    {
+        if (drag == null) return;
+        if ((e.Buttons & (drag.Painting ? 2 : 1)) == 0)
+        {
+            EndDrag();
+            return;
+        }
+        if (drag.Painting)
+        {
+            await Paint(e, drag);
+            return;
+        }
+
+        if (size.X <= 0 || size.Y <= 0) return;
+        double stepX = size.X / view.Width * Sensitivity / 8;
+        double stepY = size.Y / view.Height * Sensitivity / 8;
+        int columns = (int)((e.ScreenX - drag.X) / stepX);
+        int rows = (int)((e.ScreenY - drag.Y) / stepY);
+        if (columns == 0 && rows == 0) return;
+
+        drag.X += columns * stepX;
+        drag.Y += rows * stepY;
+        drag.Panned = true;
+        await SetView(view with { X = view.X - columns, Y = view.Y - rows });
+    }
+
+    private Task Zoom(WheelEventArgs e)
+    {
+        int change = Math.Sign(e.DeltaY);
+        var next = Clamp(view with { Width = view.Width + change, Height = view.Height + change });
+        return next == view ? Task.CompletedTask : SetView(next);
+    }
+
+    private async Task Paint(MouseEventArgs e, Drag stroke)
+    {
+        var origin = view;
+        var drawing = visible;
+        var brush = DataManager.paintingTile.ID;
+        var cell = await JS.InvokeAsync<Point?>("mapCoordinates.getCell", element,
+            e.ClientX, e.ClientY, origin.Width, origin.Height);
+        if (disposed || cell == null || !ReferenceEquals(drawing, DataManager.InputTiles)) return;
+
+        var position = (origin.X + (int)cell.X, origin.Y + (int)cell.Y);
+        if (!stroke.StrokeStarted)
+        {
+            DataManager.BeginStroke();
+            stroke.StrokeStarted = true;
+        }
+        inputFull = !DataManager.PaintInput(position, brush);
+    }
+
+    private ViewportRequest Clamp(ViewportRequest request) => new(
+        Math.Clamp(request.X, -ViewportRequest.MaxOffset, ViewportRequest.MaxOffset),
+        Math.Clamp(request.Y, -ViewportRequest.MaxOffset, ViewportRequest.MaxOffset),
+        Math.Clamp(request.Width, 1, TileLimit), Math.Clamp(request.Height, 1, TileLimit));
+
+    private async Task SetView(ViewportRequest request)
+    {
+        view = Clamp(request);
+        if (!Output)
+        {
+            (DataManager.offsetX, DataManager.offsetY, DataManager.width, DataManager.height) = view;
+            return;
+        }
+
+        (DataManager.offsetXOutput, DataManager.offsetYOutput, DataManager.widthOutput, DataManager.heightOutput) = view;
+        ReadOutput();
+        viewportPending = true;
+        if (loading) return;
+
+        // If a drag continues during generation, request only the latest viewport next.
+        loading = true;
+        try
+        {
+            while (viewportPending && !disposed)
+            {
+                viewportPending = false;
+                await WFCCore.CheckOutputChangeAsync(view.X, view.Y, view.Width, view.Height);
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ReadOutput() =>
+        visible = DataManager.GetOutputViewport(view.X, view.Y, view.Width, view.Height);
+
     public void Dispose()
     {
         disposed = true;
-        DataManager.OnInputChange -= RefreshInput;
+        if (Output) DataManager.OnDisplayChange -= Refresh;
+        else DataManager.OnInputChange -= Refresh;
     }
-
-    async Task OnMouseDown(MouseEventArgs e)
-    {
-        if (e.Button is not (0 or 2))
-            return;
-        mapSize = await JS.InvokeAsync<Point>("mapCoordinates.getSize", tileRef);
-        pendingStroke = true;
-        isRightClick = e.Button == 2;
-        didPan = false;
-        isDragging = true;
-        startDrag = new Point(e.ScreenX, e.ScreenY);
-        if (isRightClick)
-            await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
-    }
-    // to solve mouse out of bounds dragging continuation
-    void OnMouseLeave()
-    {
-        isDragging = false;
-        isRightClick = false;
-        SaveViewport();
-    }
-
-
-    async Task OnMouseUp(MouseEventArgs e)
-    {
-        bool shouldPaint = isDragging && !isRightClick && e.Button == 0 && !didPan;
-        isDragging = false;
-        isRightClick = false;
-        if (shouldPaint)
-            await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
-        SaveViewport();
-    }
-
-    async Task OnMouseMove(MouseEventArgs e)
-    {
-        if (!isDragging)
-            return;
-        if ((e.Buttons & (isRightClick ? 2 : 1)) == 0)
-        {
-            OnMouseLeave();
-            return;
-        }
-        if (isRightClick)
-        {
-            await Paint(e.ClientX, e.ClientY, DataManager.paintingTile.ID);
-            return;
-        }
-
-        if (isDragging)
-        {
-            double xDifference = e.ScreenX - startDrag.X;
-            double yDifference = e.ScreenY - startDrag.Y;
-            if (xDifference >= mapSize.X / Width * Sensitivity / 8 || xDifference <= -(mapSize.X / Width * Sensitivity / 8))
-            {
-                startDrag.X = e.ScreenX;
-                offsetX += 1 * (-Math.Sign(xDifference));
-                didPan = true;
-            }
-
-            if (yDifference >= mapSize.Y / Height * Sensitivity / 8 || yDifference <= -(mapSize.Y / Height * Sensitivity / 8))
-            {
-                startDrag.Y = e.ScreenY;
-                offsetY += 1 * (-Math.Sign(yDifference));
-                didPan = true;
-            }
-        }
-    }
-
-    void OnWheel(WheelEventArgs e)
-    {
-        if (e.DeltaY == 0)
-            return;
-        int change = Math.Sign(e.DeltaY);
-        Width = Math.Clamp(Width + change, 1, TileLimit);
-        Height = Math.Clamp(Height + change, 1, TileLimit);
-
-        SaveViewport();
-    }
-
-    async Task Paint(double clientX, double clientY, Guid paintId)
-    {
-        int originX = offsetX;
-        int originY = offsetY;
-        var inputAtClick = viewTiles;
-        var pos = await JS.InvokeAsync<Point?>("mapCoordinates.getCell", tileRef, clientX, clientY, Width, Height);
-        if (pos == null || !ReferenceEquals(viewTiles, inputAtClick))
-            return;
-        int x = (int)pos.X + originX;
-        int y = (int)pos.Y + originY;
-        if (pendingStroke) { DataManager.BeginStroke(); pendingStroke = false; }
-        DataManager.PaintInput((x, y), paintId);
-    }
-
-    private void SaveViewport()
-    {
-        DataManager.offsetX = offsetX;
-        DataManager.offsetY = offsetY;
-        DataManager.width = Width;
-        DataManager.height = Height;
-    }
-
 }

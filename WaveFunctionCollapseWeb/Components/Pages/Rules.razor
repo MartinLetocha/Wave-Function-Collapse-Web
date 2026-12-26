@@ -3,10 +3,9 @@
 @using WaveFunctionCollapseWeb.Data
 @using WaveFunctionCollapseWeb.Models
 
-
 <PageTitle>Generation rules</PageTitle>
 <h3 class="center-text">Generation rules</h3>
-<p class="rules-intro">Turn off Use Input to use custom tile rules. Changes here apply on Regenerate.</p>
+<p class="rules-intro">Turn off Use Input on the Algorithm page, then select Regenerate to apply these rules.</p>
 @if (message != null) { <p class="notice" role="status">@message</p> }
 
 <div class="rules-layout" @key="formRevision">
@@ -24,38 +23,47 @@
             <input class="better-checkbox" type="checkbox" checked="@customRules" @onchange="ToggleCustom" />
         </label>
         <label class="setting">Initial tile weight:
-            <input class="rule-weight" type="number" min="0.01" step="0.1" value="@selectedRule.Weight.ToString(CultureInfo.InvariantCulture)" disabled="@(!customRules)" @onchange="SetTileWeight" />
+            <input class="rule-weight" type="number" min="0" step="any" disabled="@(!customRules)"
+                   value="@selectedRule.Weight.ToString(CultureInfo.InvariantCulture)" @onchange="SetTileWeight" />
         </label>
-        <p class="rules-help">Without custom rules, this tile can freely mix. Allowed neighbors apply on every side in Tile by tile and Weight; Directional uses the four separate columns. Border permissions update on both tiles.</p>
-        <div class="rules-table-scroll">
+        <p class="rules-help">Tile by tile and Weight use the same permission on every side. Directional uses the four columns on the right. Changing a border updates both tiles. Turning off custom rules allows all neighbors again.</p>
+        <div class="rules-table-scroll" tabindex="0" role="region" aria-label="Tile neighbor rules">
             <table class="rules-table">
                 <thead>
-                    <tr><th rowspan="2" scope="col">Neighbor</th><th colspan="2" scope="colgroup">Tile by tile / Weight</th><th colspan="4" scope="colgroup">Directional</th></tr>
-                    <tr><th scope="col">Allowed</th><th scope="col">Weight</th><th scope="col">Left</th><th scope="col">Right</th><th scope="col">Up</th><th scope="col">Down</th></tr>
+                    <tr>
+                        <th rowspan="2" scope="col">Neighbor</th>
+                        <th colspan="2" scope="colgroup">Tile by tile / Weight</th>
+                        <th colspan="4" scope="colgroup">Directional</th>
+                    </tr>
+                    <tr>
+                        <th scope="col">Allowed</th><th scope="col">Weight</th>
+                        @foreach (var name in DirectionNames) { <th scope="col">@name</th> }
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach (var tile in Tiles)
                     {
                         var id = tile.ID;
                         <tr @key="id">
-                            <th scope="row">
-                                <span class="rule-tile">
-                                    <span class="cell rule-preview" style="background: @tile.Background; color: @tile.TextColor">
-                                        @if (tile.Image.Data != null)
-                                        {
-                                            <img src="@DataManager.ImageUrl(tile.ID)" alt="" draggable="false" />
-                                        }
-                                        <span class="center-text-img">@tile.Text</span>
-                                    </span>
-                                    @tile.Name
-                                </span>
-                            </th>
-                            <td><input class="better-checkbox" type="checkbox" aria-label="Allow @tile.Name" checked="@selectedRule.AllowedNeighbors.Contains(id)" disabled="@(!customRules)" @onchange="e => SetNeighborWeight(id, e.Value is true ? 1 : 0)" /></td>
-                            <td><input class="rule-weight" type="number" aria-label="Weight for @tile.Name" min="0" step="0.1" value="@NeighborWeight(id).ToString(CultureInfo.InvariantCulture)" disabled="@(!customRules)" @onchange="e => ChangeNeighborWeight(id, e)" /></td>
-                            @for (int direction = 0; direction < 4; direction++)
+                            <th scope="row">@TileLabel(tile)</th>
+                            <td>
+                                <input class="better-checkbox" type="checkbox" aria-label="Allow @tile.Name"
+                                       checked="@selectedRule.AllowedNeighbors.Contains(id)" disabled="@(!customRules)"
+                                       @onchange="e => SetNeighborWeight(id, e.Value is true ? 1 : 0)" />
+                            </td>
+                            <td>
+                                <input class="rule-weight" type="number" aria-label="Weight for @tile.Name" min="0" step="any"
+                                       value="@NeighborWeight(id).ToString(CultureInfo.InvariantCulture)" disabled="@(!customRules)"
+                                       @onchange="e => ChangeNeighborWeight(id, e)" />
+                            </td>
+                            @for (int direction = 0; direction < DirectionNames.Length; direction++)
                             {
                                 int d = direction;
-                                <td><input class="better-checkbox" type="checkbox" aria-label="@($"{DirectionNames[d]} neighbor {tile.Name}")" checked="@selectedRule.AllowedNeighborsDirectional[d].Contains(id)" disabled="@(!customRules)" @onchange="e => SetDirection(id, d, e.Value is true)" /></td>
+                                <td>
+                                    <input class="better-checkbox" type="checkbox" aria-label="@($"{DirectionNames[d]} neighbor {tile.Name}")"
+                                           checked="@selectedRule.AllowedNeighborsDirectional[d].Contains(id)" disabled="@(!customRules)"
+                                           @onchange="e => SetDirection(id, d, e.Value is true)" />
+                                </td>
                             }
                         </tr>
                     }
@@ -67,9 +75,9 @@
     <section class="border-small rules-panel biome-rules" aria-labelledby="biome-rules-title">
         <h4 id="biome-rules-title" class="center-text">Biomes</h4>
         <label class="setting">Biome:
-            <select value="@selectedBiome" @onchange="SelectBiome">
+            <select value="@SelectedBiome" @onchange="SelectBiome">
                 <option value="@Guid.Empty">Select a biome</option>
-                @foreach (var biome in RuleConfiguration.SnapshotBiomes())
+                @foreach (var biome in biomes)
                 {
                     <option value="@biome.ID">@biome.Name</option>
                 }
@@ -96,23 +104,14 @@
                     {
                         var id = tile.ID;
                         <label class="tile-whole rule-choice" @key="id">
-                            <span class="rule-tile">
-                                <span class="cell rule-preview" style="background: @tile.Background; color: @tile.TextColor">
-                                    @if (tile.Image.Data != null)
-                                    {
-                                        <img src="@DataManager.ImageUrl(tile.ID)" alt="" draggable="false" />
-                                    }
-                                    <span class="center-text-img">@tile.Text</span>
-                                </span>
-                                @tile.Name
-                            </span>
+                            @TileLabel(tile)
                             <input class="better-checkbox" type="checkbox" checked="@biomeEdit.Tiles.Contains(id)" @onchange="e => SetBiomeTile(id, e.Value is true)" />
                         </label>
                     }
                 </section>
                 <section class="border-small rules-list" aria-labelledby="biome-neighbors-title">
                     <h5 id="biome-neighbors-title" class="center-text">Allowed neighbors</h5>
-                    @foreach (var biome in RuleConfiguration.SnapshotBiomes())
+                    @foreach (var biome in biomes)
                     {
                         var id = biome.ID;
                         <label class="tile-whole rule-choice" @key="id">
@@ -127,12 +126,24 @@
 </div>
 
 @code {
+    private RenderFragment TileLabel(Tile tile) => @<span class="rule-tile">
+        <span class="cell rule-preview" style="background: @tile.Background; color: @tile.TextColor">
+            @if (tile.Image.Data != null)
+            {
+                <img src="@DataManager.ImageUrl(tile.ID)" alt="" draggable="false" />
+            }
+            <span class="center-text-img">@tile.Text</span>
+        </span>
+        @tile.Name
+    </span>;
+
     private static readonly string[] DirectionNames = ["Left", "Right", "Up", "Down"];
-    private Tile[] Tiles => DataManager.tileDatabase.Values.ToArray();
+    private IEnumerable<Tile> Tiles => DataManager.tileDatabase.Values;
     private Guid selectedTile;
     private RuleTile selectedRule = new(Guid.Empty);
     private bool customRules;
-    private Guid selectedBiome;
+    private BiomeDefinition[] biomes = [];
+    private Guid SelectedBiome => biomeEdit?.ID ?? Guid.Empty;
     private BiomeDefinition? biomeEdit;
     private string newBiomeName = "";
     private string? message;
@@ -142,106 +153,142 @@
     {
         selectedTile = DataManager.tilePalette[0];
         LoadTile();
-        biomeEdit = RuleConfiguration.SnapshotBiomes().FirstOrDefault();
-        selectedBiome = biomeEdit?.ID ?? Guid.Empty;
+        biomes = RuleConfiguration.SnapshotBiomes();
+        biomeEdit = biomes.FirstOrDefault();
     }
-    private RuleTile ReadRule(Guid id) => RuleConfiguration.SnapshotTiles(Tiles.Select(t => t.ID)).Single(r => r.ID == id);
-    private void LoadTile() { selectedRule = ReadRule(selectedTile); customRules = RuleConfiguration.HasTileRule(selectedTile); }
-    private void SelectTile(ChangeEventArgs e) { if (Guid.TryParse(e.Value?.ToString(), out var id)) { selectedTile = id; LoadTile(); } }
+
+    private void LoadTile()
+    {
+        selectedRule = RuleConfiguration.ReadTile(selectedTile, DataManager.tileDatabase.Keys);
+        customRules = RuleConfiguration.HasTileRule(selectedTile);
+        message = null;
+    }
+
+    private void SelectTile(ChangeEventArgs e)
+    {
+        if (!Guid.TryParse(e.Value?.ToString(), out var id)) return;
+        selectedTile = id;
+        LoadTile();
+    }
+
     private void ToggleCustom(ChangeEventArgs e)
     {
         if (e.Value is true) RuleConfiguration.SaveTile(selectedRule);
         else RuleConfiguration.ResetTile(selectedTile);
         LoadTile();
     }
+
     private void SetTileWeight(ChangeEventArgs e)
     {
-        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value > 0)
-        { selectedRule.Weight = value; RuleConfiguration.SaveTile(selectedRule); message = null; }
-        else message = "Tile weight must be a finite number greater than zero.";
-        formRevision++;
+        if (!double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            || !double.IsFinite(value) || value <= 0)
+        {
+            RejectChange("Tile weight must be a finite number greater than zero.");
+            return;
+        }
+        selectedRule.Weight = value;
+        RuleConfiguration.SaveTile(selectedRule);
+        message = null;
     }
-    private float NeighborWeight(Guid id) => selectedRule.AllowedNeighborsWeighted.Where(p => p.Item1 == id).Sum(p => p.Item2);
+
+    private float NeighborWeight(Guid id) =>
+        selectedRule.AllowedNeighborsWeighted.Where(p => p.Item1 == id).Sum(p => p.Item2);
+
     private void ChangeNeighborWeight(Guid id, ChangeEventArgs e)
     {
-        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && float.IsFinite(value) && value >= 0)
-        { SetNeighborWeight(id, value); message = null; }
-        else message = "Neighbor weight must be a finite number of zero or greater.";
-        formRevision++;
+        if (!float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            || !float.IsFinite(value) || value < 0)
+        {
+            RejectChange("Neighbor weight must be a finite number of zero or greater.");
+            return;
+        }
+        SetNeighborWeight(id, value);
     }
+
     private void SetNeighborWeight(Guid id, float weight)
     {
-        static void Apply(RuleTile rule, Guid other, float value)
-        {
-            rule.AllowedNeighborsWeighted.RemoveWhere(p => p.Item1 == other);
-            if (value > 0) { rule.AllowedNeighbors.Add(other); rule.AllowedNeighborsWeighted.Add((other, value)); }
-            else rule.AllowedNeighbors.Remove(other);
-        }
-        Apply(selectedRule, id, weight);
-        RuleConfiguration.SaveTile(selectedRule);
-        if (id != selectedTile)
-        {
-            var other = ReadRule(id);
-            Apply(other, selectedTile, weight);
-            RuleConfiguration.SaveTile(other);
-        }
+        RuleConfiguration.SetNeighborWeight(selectedTile, id, weight, DataManager.tileDatabase.Keys);
+        LoadTile();
     }
+
     private void SetDirection(Guid id, int direction, bool allowed)
     {
-        Set(selectedRule.AllowedNeighborsDirectional[direction], id, allowed);
-        if (id == selectedTile) Set(selectedRule.AllowedNeighborsDirectional[direction ^ 1], id, allowed);
-        RuleConfiguration.SaveTile(selectedRule);
-        if (id != selectedTile)
-        {
-            var other = ReadRule(id);
-            Set(other.AllowedNeighborsDirectional[direction ^ 1], selectedTile, allowed);
-            RuleConfiguration.SaveTile(other);
-        }
+        RuleConfiguration.SetDirection(selectedTile, id, direction, allowed, DataManager.tileDatabase.Keys);
+        LoadTile();
     }
+
+    private void RejectChange(string reason)
+    {
+        message = reason;
+        formRevision++; // Restore the last accepted value in the input.
+    }
+
     private void SelectBiome(ChangeEventArgs e)
     {
-        if (!Guid.TryParse(e.Value?.ToString(), out selectedBiome)) return;
-        biomeEdit = RuleConfiguration.SnapshotBiomes().FirstOrDefault(b => b.ID == selectedBiome);
+        if (!Guid.TryParse(e.Value?.ToString(), out var id)) return;
+        biomeEdit = biomes.FirstOrDefault(b => b.ID == id);
+        message = null;
     }
-    private bool ValidName(string name) => name.Trim().Length is > 0 and <= 80 && !RuleConfiguration.SnapshotBiomes().Any(b => b.ID != selectedBiome && string.Equals(b.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private bool ValidName(string name, Guid? except = null)
+    {
+        if (name.Length is > 0 and <= 80 &&
+            !biomes.Any(b => b.ID != except && string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)))
+            return true;
+        RejectChange("Choose a unique biome name with 1–80 characters.");
+        return false;
+    }
+
     private void AddBiome()
     {
-        if (string.IsNullOrWhiteSpace(newBiomeName) || newBiomeName.Trim().Length > 80 || RuleConfiguration.SnapshotBiomes().Any(b => string.Equals(b.Name, newBiomeName.Trim(), StringComparison.OrdinalIgnoreCase)))
-        { message = "Choose a unique biome name with 1–80 characters."; return; }
-        if (RuleConfiguration.SnapshotBiomes().Length >= 64) { message = "The catalog supports up to 64 biomes."; return; }
-        biomeEdit = new BiomeDefinition { Name = newBiomeName.Trim() };
-        biomeEdit.AllowedNeighbors.Add(biomeEdit.ID);
-        RuleConfiguration.SaveBiome(biomeEdit);
-        selectedBiome = biomeEdit.ID;
+        string name = newBiomeName.Trim();
+        if (!ValidName(name)) return;
+        if (biomes.Length >= 64)
+        {
+            message = "The catalog supports up to 64 biomes.";
+            return;
+        }
+        var biome = new BiomeDefinition { Name = name };
+        biome.AllowedNeighbors.Add(biome.ID);
+        RuleConfiguration.SaveBiome(biome);
+        RefreshBiomes(biome.ID);
         newBiomeName = "";
         message = "Choose tiles and allowed neighbors for this biome.";
     }
+
     private void RenameBiome(ChangeEventArgs e)
     {
-        string name = e.Value?.ToString() ?? "";
-        formRevision++;
-        if (biomeEdit == null || !ValidName(name)) { message = "Choose a unique biome name with 1–80 characters."; return; }
-        biomeEdit.Name = name.Trim(); RuleConfiguration.SaveBiome(biomeEdit); message = null;
+        string name = e.Value?.ToString()?.Trim() ?? "";
+        if (biomeEdit == null || !ValidName(name, SelectedBiome)) return;
+        biomeEdit.Name = name;
+        RuleConfiguration.SaveBiome(biomeEdit);
+        message = null;
     }
+
     private void RemoveBiome()
     {
-        RuleConfiguration.RemoveBiome(selectedBiome);
-        biomeEdit = null; selectedBiome = Guid.Empty; message = null;
+        RuleConfiguration.RemoveBiome(SelectedBiome);
+        RefreshBiomes(Guid.Empty);
     }
+
     private void SetBiomeTile(Guid id, bool included)
     {
         if (biomeEdit == null) return;
-        Set(biomeEdit.Tiles, id, included); RuleConfiguration.SaveBiome(biomeEdit);
+        if (included) biomeEdit.Tiles.Add(id);
+        else biomeEdit.Tiles.Remove(id);
+        RuleConfiguration.SaveBiome(biomeEdit);
     }
+
     private void SetBiomeNeighbor(Guid id, bool allowed)
     {
-        if (biomeEdit == null) return;
-        Set(biomeEdit.AllowedNeighbors, id, allowed); RuleConfiguration.SaveBiome(biomeEdit);
-        if (id != selectedBiome)
-        {
-            var other = RuleConfiguration.SnapshotBiomes().Single(b => b.ID == id);
-            Set(other.AllowedNeighbors, selectedBiome, allowed); RuleConfiguration.SaveBiome(other);
-        }
+        RuleConfiguration.SetBiomeNeighbor(SelectedBiome, id, allowed);
+        RefreshBiomes(SelectedBiome);
     }
-    private static void Set(HashSet<Guid> set, Guid id, bool enabled) { if (enabled) set.Add(id); else set.Remove(id); }
+
+    private void RefreshBiomes(Guid selected)
+    {
+        biomes = RuleConfiguration.SnapshotBiomes();
+        biomeEdit = biomes.FirstOrDefault(b => b.ID == selected);
+        message = null;
+    }
 }

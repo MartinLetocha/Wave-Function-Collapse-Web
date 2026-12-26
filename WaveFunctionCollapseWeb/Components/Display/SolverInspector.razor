@@ -1,43 +1,85 @@
 @using WaveFunctionCollapseWeb.Algorithm
 @implements IDisposable
+
 <details class="panel inspector">
     <summary>Solver trace: possibilities and propagation</summary>
-    @if (WFCCore.Trace.Count == 0) { <p>Enable Capture solver trace, then select Regenerate on the Algorithm page. The trace records the last attempted chunk.</p> }
+    @if (WFCCore.Trace.Count == 0)
+    {
+        <p>Enable Capture solver trace, then select Regenerate on the Algorithm page.</p>
+    }
     else
     {
         var trace = WFCCore.Trace;
-        var selected = Math.Clamp(step, 0, trace.Count - 1);
-        var current = trace[selected];
-        var cells = trace.Take(selected + 1).GroupBy(s => (s.X,s.Y)).ToDictionary(g => g.Key,g => g.Last());
-        int left = InfiniteMapGenerator.ChunkCoordinate(current.X) * 20, top = InfiniteMapGenerator.ChunkCoordinate(current.Y) * 20;
-        <label>Event @(selected + 1) / @trace.Count <input type="range" min="0" max="@(trace.Count - 1)" value="@selected" @oninput="ChangeStep" /></label>
-        <div class="toolbar"><button @onclick="() => step = Math.Max(0,selected-1)">Previous event</button><button @onclick="() => step = Math.Min(trace.Count-1,selected+1)">Next event</button></div>
-        <p><strong>@current.Kind at (@current.X, @current.Y)</strong> — @current.Explanation</p>
-        <p>@current.Possibilities.Length possibilities: @string.Join(", ",current.Possibilities.Select(Name))</p>
-        @if (current.Kind == "Observe") { <p>Observation entropy: @current.Entropy.ToString("F4") nats. Uniform mode uses the count of possibilities to select the cell; Weight mode uses neighbor-conditioned Shannon entropy.</p> }
-        <div class="trace-grid" aria-label="Remaining possibilities in the last attempted chunk">
-        @for (int y=top; y<top+20; y++)
-        { @for (int x=left; x<left+20; x++)
-          {
-              cells.TryGetValue((x,y),out var cell);
-              string color = cell?.Possibilities.Length == 0 ? "#e07373" : cell?.Possibilities.Length == 1 ? "#a4d6bc" : "#e6eaf0";
-              <div class="trace-cell @(x == current.X && y == current.Y ? "trace-selected" : "")" style="background: @color" title="@($"({x}, {y}): {(cell == null ? "Not initialized" : string.Join(", ",cell.Possibilities.Select(Name)))}")">@(cell == null ? "·" : cell.Possibilities.Length.ToString())</div>
-          }
-        }
+        var current = trace[step];
+        var cells = SolverStep.DomainsAt(trace, step);
+        int left = InfiniteMapGenerator.ChunkCoordinate(current.X) * ChunkSize;
+        int top = InfiniteMapGenerator.ChunkCoordinate(current.Y) * ChunkSize;
+
+        <label>Event @(step + 1) / @trace.Count
+            <input type="range" min="0" max="@(trace.Count - 1)" @bind:get="step" @bind:set="SetStep" @bind:event="oninput" />
+        </label>
+        <div class="toolbar">
+            <button disabled="@(step == 0)" @onclick="() => SetStep(step - 1)">Previous event</button>
+            <button disabled="@(step == trace.Count - 1)" @onclick="() => SetStep(step + 1)">Next event</button>
         </div>
-        <p class="help">Numbers show remaining possibilities, green means one option, red means a contradiction. Backtracking restores earlier domains. Only the final attempt of the last generated chunk is retained.</p>
-        @if (WFCCore.TraceTruncated) { <p class="notice">Trace capped at 6,000 events. The map continues generating after the captured prefix.</p> }
+        <p><strong>@current.Kind at (@current.X, @current.Y)</strong> — @current.Explanation</p>
+        <p>@current.Possibilities.Length possibilities: @Names(current)</p>
+        @if (current.Kind == "Observe")
+        {
+            <p>Observation entropy: @current.Entropy.ToString("F4") nats. @SelectionRule</p>
+        }
+        <div class="trace-grid" aria-label="Remaining possibilities in the last attempted chunk">
+            @for (int y = top; y < top + ChunkSize; y++)
+            {
+                @for (int x = left; x < left + ChunkSize; x++)
+                {
+                    var cell = cells.GetValueOrDefault((x, y));
+                    int? count = cell?.Possibilities.Length;
+                    string color = count switch { 0 => "#e07373", 1 => "#a4d6bc", _ => "#e6eaf0" };
+                    string? selected = x == current.X && y == current.Y ? "trace-selected" : null;
+                    <div class="trace-cell @selected" style="background: @color"
+                         title="(@x, @y): @Names(cell)">@(count?.ToString() ?? "·")</div>
+                }
+            }
+        </div>
+        <p class="help">Each cell shows its remaining options. Green means one, red means none. Backtracking restores previous options. Only the final attempt of the last attempted chunk is shown.</p>
+        @if (WFCCore.TraceTruncated)
+        {
+            <p class="notice">The trace shows the first 6,000 events. Generation continues after recording stops.</p>
+        }
     }
 </details>
 @if (WFCCore.Statistics is { } stats)
 {
-    <div class="metrics"><span>@DataManager.GetTileCount() cached tiles</span><span>@stats.Attempts attempts</span><span>@stats.Contradictions contradictions</span><span>@stats.Backtracks backtracks</span></div>
+    <div class="metrics">
+        <span>@DataManager.GetTileCount() cached tiles</span><span>@stats.Attempts attempts</span>
+        <span>@stats.Contradictions contradictions</span><span>@stats.Backtracks backtracks</span>
+    </div>
 }
+
 @code {
-    int step;
-    protected override void OnInitialized() => DataManager.OnDisplayChange += Refresh;
-    void Refresh() => _ = InvokeAsync(StateHasChanged);
-    public void Dispose() => DataManager.OnDisplayChange -= Refresh;
-    void ChangeStep(ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(),out var value)) step=value; }
-    string Name(Guid id) => DataManager.TryGetTileFromDb(id,out var tile) ? tile.Name : id.ToString();
+    private const int ChunkSize = InfiniteMapGenerator.ChunkSize;
+    private int step;
+
+    private void SetStep(int index) => step = Math.Clamp(index, 0, Math.Max(0, WFCCore.Trace.Count - 1));
+
+    private string SelectionRule => WFCCore.Recipe?.Options switch
+    {
+        { Collapse: CollapseStrategy.Random } => "The solver picked a random unresolved cell.",
+        { Collapse: CollapseStrategy.Sequential } => "The solver picked the first unresolved cell in row order.",
+        { Instructions: TileInstructionMode.Weight } => "The solver selected a cell with minimum weighted entropy.",
+        _ => "The solver selected a cell with the fewest options."
+    };
+
+    private string Names(SolverStep? cell) => cell == null ? "Not initialized"
+        : string.Join(", ", cell.Possibilities.Select(id => DataManager.TryGetTileFromDb(id, out var tile) ? tile.Name : "Unknown"));
+
+    protected override void OnInitialized() => DataManager.OnWorldChange += Refresh;
+    public void Dispose() => DataManager.OnWorldChange -= Refresh;
+
+    private void Refresh()
+    {
+        step = 0;
+        _ = InvokeAsync(StateHasChanged);
+    }
 }

@@ -5,15 +5,15 @@ namespace WaveFunctionCollapseWeb.Data;
 // Editable configuration is copied when generating, so edits cannot change a running world.
 public class RuleConfiguration
 {
-    private readonly object Sync = new();
+    private readonly object sync = new();
     private readonly Dictionary<Guid, RuleTile> tileRules = new();
     private readonly List<BiomeDefinition> biomes = new();
 
     public RuleTile[] SnapshotTiles(IEnumerable<Guid> ids)
     {
         var types = ids.Distinct().ToArray();
-        lock (Sync)
-            return types.Select(id => tileRules.TryGetValue(id, out var rule) ? rule.Copy() : Unrestricted(id, types)).ToArray();
+        lock (sync)
+            return types.Select(id => CopyRule(id, types)).ToArray();
     }
 
     public RuleTile Unrestricted(Guid id, IEnumerable<Guid> types)
@@ -27,28 +27,99 @@ public class RuleConfiguration
         };
     }
 
-    public bool HasTileRule(Guid id) { lock (Sync) return tileRules.ContainsKey(id); }
-    public void SaveTile(RuleTile rule) { lock (Sync) tileRules[rule.ID] = rule.Copy(); }
-    public void ResetTile(Guid id) { lock (Sync) tileRules.Remove(id); }
-    public RuleTile[] CustomTiles() { lock (Sync) return tileRules.Values.Select(r => r.Copy()).ToArray(); }
+    public RuleTile ReadTile(Guid id, IEnumerable<Guid> catalog)
+    {
+        lock (sync) return CopyRule(id, catalog);
+    }
+
+    private RuleTile CopyRule(Guid id, IEnumerable<Guid> catalog) =>
+        tileRules.TryGetValue(id, out var rule) ? rule.Copy() : Unrestricted(id, catalog);
+
+    public bool HasTileRule(Guid id) { lock (sync) return tileRules.ContainsKey(id); }
+    public void SaveTile(RuleTile rule) { lock (sync) tileRules[rule.ID] = rule.Copy(); }
+
+    // The editor treats a border as a single choice. Update both ends under
+    // the same lock so generation always takes a consistent snapshot.
+    public void SetNeighborWeight(Guid tile, Guid neighbor, float weight, IEnumerable<Guid> catalog)
+    {
+        if (!float.IsFinite(weight) || weight < 0) throw new ArgumentOutOfRangeException(nameof(weight));
+        lock (sync)
+        {
+            SetWeight(EditRule(tile, catalog), neighbor, weight);
+            if (tile != neighbor) SetWeight(EditRule(neighbor, catalog), tile, weight);
+        }
+    }
+
+    public void SetDirection(Guid tile, Guid neighbor, int direction, bool allowed, IEnumerable<Guid> catalog)
+    {
+        lock (sync)
+        {
+            Set(EditRule(tile, catalog).AllowedNeighborsDirectional[direction], neighbor, allowed);
+            Set(EditRule(neighbor, catalog).AllowedNeighborsDirectional[direction ^ 1], tile, allowed);
+        }
+    }
+
+    private RuleTile EditRule(Guid id, IEnumerable<Guid> catalog)
+    {
+        if (!tileRules.TryGetValue(id, out var rule))
+            tileRules[id] = rule = Unrestricted(id, catalog);
+        return rule;
+    }
+
+    private static void SetWeight(RuleTile rule, Guid neighbor, float weight)
+    {
+        Set(rule.AllowedNeighbors, neighbor, weight > 0);
+        rule.AllowedNeighborsWeighted.RemoveWhere(pair => pair.Item1 == neighbor);
+        if (weight > 0) rule.AllowedNeighborsWeighted.Add((neighbor, weight));
+    }
+
+    private static void Set(HashSet<Guid> neighbors, Guid id, bool allowed)
+    {
+        if (allowed) neighbors.Add(id);
+        else neighbors.Remove(id);
+    }
+
+    public void ResetTile(Guid id)
+    {
+        lock (sync)
+        {
+            if (!tileRules.Remove(id)) return;
+            foreach (var neighbor in tileRules.Values)
+            {
+                SetWeight(neighbor, id, 1);
+                foreach (var direction in neighbor.AllowedNeighborsDirectional)
+                    direction.Add(id);
+            }
+        }
+    }
+
+    public RuleTile[] CustomTiles() { lock (sync) return tileRules.Values.Select(r => r.Copy()).ToArray(); }
     public void Replace(IEnumerable<RuleTile> rules, IEnumerable<BiomeDefinition> definitions)
     {
-        lock (Sync) { tileRules.Clear(); biomes.Clear(); foreach (var rule in rules) tileRules[rule.ID] = rule.Copy(); biomes.AddRange(definitions.Select(b => b.Copy())); }
+        lock (sync)
+        {
+            tileRules.Clear();
+            foreach (var rule in rules) tileRules[rule.ID] = rule.Copy();
+            biomes.Clear();
+            biomes.AddRange(definitions.Select(b => b.Copy()));
+        }
     }
+
     public void RemoveTile(Guid id)
     {
-        lock (Sync)
+        lock (sync)
         {
             tileRules.Remove(id);
             foreach (var rule in tileRules.Values)
             {
-                rule.AllowedNeighbors.Remove(id); rule.AllowedNeighborsWeighted.RemoveWhere(p => p.Item1 == id);
+                SetWeight(rule, id, 0);
                 foreach (var direction in rule.AllowedNeighborsDirectional) direction.Remove(id);
             }
             foreach (var biome in biomes) biome.Tiles.Remove(id);
         }
     }
-    public BiomeDefinition[] SnapshotBiomes() { lock (Sync) return biomes.Select(b => b.Copy()).ToArray(); }
+
+    public BiomeDefinition[] SnapshotBiomes() { lock (sync) return biomes.Select(b => b.Copy()).ToArray(); }
     public BiomeDefinition[] BiomesForSample(IEnumerable<Guid> tiles)
     {
         var sample = tiles.ToHashSet();
@@ -74,27 +145,41 @@ public class RuleConfiguration
             biome.AllowedNeighbors.IntersectWith(activeIds);
         return active;
     }
+
     public void SaveBiome(BiomeDefinition biome)
     {
-        lock (Sync)
+        lock (sync)
         {
             int index = biomes.FindIndex(b => b.ID == biome.ID);
             if (index < 0) biomes.Add(biome.Copy());
             else biomes[index] = biome.Copy();
         }
     }
+
+    public void SetBiomeNeighbor(Guid id, Guid neighbor, bool allowed)
+    {
+        lock (sync)
+        {
+            var selected = biomes.Single(b => b.ID == id);
+            var other = biomes.Single(b => b.ID == neighbor);
+            Set(selected.AllowedNeighbors, neighbor, allowed);
+            Set(other.AllowedNeighbors, id, allowed);
+        }
+    }
+
     public void RemoveBiome(Guid id)
     {
-        lock (Sync)
+        lock (sync)
         {
             biomes.RemoveAll(b => b.ID == id);
             foreach (var biome in biomes)
                 biome.AllowedNeighbors.Remove(id);
         }
     }
+
     public void InitializeBiomes(IReadOnlyDictionary<string, Guid> ids)
     {
-        lock (Sync)
+        lock (sync)
         {
             if (biomes.Count != 0) return;
             var plains = new BiomeDefinition { Name = "Plains", Tiles = new() { ids["Grass"], ids["Rock"], ids["Sand"] } };

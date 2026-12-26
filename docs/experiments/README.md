@@ -1,5 +1,7 @@
 # Map-generation experiments
 
+For the thesis, start with the [local supplement](WFC-thesis-reproducibility-2.1-reviewed.zip). Its README separates the original 2.1 records, the 2.1.1 replay and the exploratory River and border checks. For a new 2.1.2 run, follow the [reproduction guide](algorithm-2.1.md#reproduce-a-run). The [verification record](../verification.md) covers the comparison with the archive. The loose results below document earlier 2.0 development runs.
+
 ## 30-seed pilot, 25 November 2026
 
 This is a real local Release run of the implemented experiment runner, retained as a reproducibility example. It is a single-chunk pilot, not the completed thesis study.

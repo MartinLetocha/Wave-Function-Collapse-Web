@@ -27,9 +27,14 @@ public static class Experiments
     public static Task<List<ExperimentResult>> RunAsync(ExperimentFixture[] fixtures, ExperimentPlan plan,
         IProgress<(int Done, int Total)>? progress = null, CancellationToken cancellation = default)
     {
-        if (plan.Seeds is < 1 or > 100 || fixtures.Length is < 1 or > 5 || plan.Sizes.Length == 0 ||
+        if (plan.Seeds is < 1 or > 100 || fixtures is not { Length: >= 1 and <= 5 } ||
+            plan.Sizes is not { Length: >= 1 and <= 5 } || plan.Sizes.Distinct().Count() != plan.Sizes.Length ||
             plan.Sizes.Any(s => s is < 20 or > 100 || s % InfiniteMapGenerator.ChunkSize != 0))
-            throw new ArgumentException("Use 1–100 seeds, 1–5 fixtures, and sizes from 20 to 100 in multiples of 20.");
+            throw new ArgumentException("Use 1–100 seeds, 1–5 fixtures, and distinct sizes from 20 to 100 in multiples of 20.");
+        if (fixtures.Any(f => f == null || string.IsNullOrWhiteSpace(f.Name) ||
+                              f.Input is not { Length: > 0 and <= 10_000 } || f.Input.Any(c => c == null)) ||
+            fixtures.DistinctBy(f => f.Name).Count() != fixtures.Length)
+            throw new ArgumentException("Each fixture needs a unique name and 1–10,000 input cells.");
 
         var modes = Enum.GetValues<TileInstructionMode>();
         var strategies = Enum.GetValues<CollapseStrategy>();
@@ -38,11 +43,10 @@ public static class Experiments
         int total = fixtures.Length * plan.Sizes.Length * plan.Seeds * variants;
         return Task.Run(() =>
         {
-            var results = new List<ExperimentResult>();
+            var results = new List<ExperimentResult>(total);
             foreach (var fixture in fixtures)
             {
                 var sample = fixture.Input.ToDictionary(c => (c.X, c.Y), c => c.Tile);
-                if (sample.Count == 0) throw new ArgumentException($"Fixture {fixture.Name} has no input cells.");
                 string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(fixture)));
                 foreach (var mode in modes)
                 foreach (var strategy in strategies)
@@ -72,6 +76,7 @@ public static class Experiments
                     }
                 }
             }
+            cancellation.ThrowIfCancellationRequested();
             return results;
         }, cancellation);
     }
@@ -132,16 +137,16 @@ public static class Experiments
             : byId[a].AllowedNeighbors.Contains(b);
         foreach (var (position, id) in tiles)
         foreach (var (dx, dy, direction) in Edges)
-            if (tiles.TryGetValue((position.X + dx, position.Y + dy), out var neighbor) &&
+            if (position.X <= int.MaxValue - dx && position.Y <= int.MaxValue - dy &&
+                tiles.TryGetValue((position.X + dx, position.Y + dy), out var neighbor) &&
                 (!Allowed(id, neighbor, direction) || !Allowed(neighbor, id, direction ^ 1)))
                 violations++;
 
         var unseen = tiles.Keys.ToHashSet();
         var queue = new Queue<(int X, int Y)>();
-        while (unseen.Count > 0)
+        foreach (var first in tiles.Keys)
         {
-            var first = unseen.First();
-            unseen.Remove(first);
+            if (!unseen.Remove(first)) continue;
             queue.Enqueue(first);
             int size = 0;
             regions++;
@@ -150,12 +155,13 @@ public static class Experiments
                 size++;
                 foreach (var (dx, dy) in Neighbors)
                 {
-                    var neighbor = (position.X + dx, position.Y + dy);
-                    if (unseen.Contains(neighbor) && tiles[neighbor] == tiles[first])
-                    {
-                        unseen.Remove(neighbor);
+                    long x = (long)position.X + dx;
+                    long y = (long)position.Y + dy;
+                    if (x is < int.MinValue or > int.MaxValue || y is < int.MinValue or > int.MaxValue)
+                        continue;
+                    var neighbor = ((int)x, (int)y);
+                    if (tiles.TryGetValue(neighbor, out var type) && type == tiles[first] && unseen.Remove(neighbor))
                         queue.Enqueue(neighbor);
-                    }
                 }
             }
             largest = Math.Max(largest, size);

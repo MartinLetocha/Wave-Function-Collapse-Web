@@ -22,23 +22,42 @@ internal static class StudyChecks
         }
         Console.WriteLine("PASS archived study inputs, limits, and independent seam checker");
 
-        // These hashes were recorded before extracting the shared runner, in the thesis CSV.
+        // Algorithm 2.1 golden outcomes, regenerated from the unchanged archived
+        // inputs after correcting chunk seeding. Version 2.0 CSVs stay unchanged.
         var runs = await Studies.RunAsync(recovery, StudyPreset.Backtracking);
-        Assert(runs.Count == 27 && runs.Count(r => r.Complete) == 21, "Recovery cases or retained failures changed.");
+        Assert(runs.Count == 27 && runs.Count(r => r.Complete) == 24, "Recovery cases or retained failures changed.");
         var restored = runs.Single(r => r.Case.Fixture == "Regression4x4" && r.Case.Limit == 100 && r.Case.Repeat == 1);
-        Assert(restored.Backtracks == 4 && restored.OutputHash == "26A520AD93F6A4D3B4F0119AE10477D032CE66513947FA90BEDA73890ED788DC",
-            "The preset no longer reproduces the archived rollback case.");
+        Assert(restored.Backtracks == 4 && restored.OutputHash == "7D54264BAAEAFEDC091D7D4B4AE000F46AD807BB7E0A7BCD5AA76F042C792457",
+            "The preset no longer reproduces the version 2.1 rollback case.");
         foreach (var group in runs.GroupBy(r => (r.Case.Fixture, r.Case.Recovery, r.Case.Limit)))
             Assert(group.Count() == 3 && group.Select(r => (r.Complete, r.OutputHash, r.Backtracks)).Distinct().Count() == 1,
                 "Timing repetitions changed the seed or reused a different world.");
         Assert(runs.All(r => r.Edges.InternalInvalid == 0 && r.Edges.BoundaryInvalid == 0), "Recovery output violates its input rules.");
         Assert(Studies.Csv(runs).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length == 28,
             "The CSV dropped failed recovery runs.");
-        Console.WriteLine("PASS recovery preset reproduces archived maps, failures, and repeated seeds");
+        Assert(Studies.Csv(runs).StartsWith("algorithm_version,runtime,", StringComparison.Ordinal) &&
+            Studies.Csv(runs).Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1)
+                .All(line => line.StartsWith($"\"{InfiniteMapGenerator.AlgorithmVersion}\",\"{Environment.Version}\",", StringComparison.Ordinal)),
+            "The study CSV lost the algorithm or runtime version.");
+        Console.WriteLine("PASS recovery preset reproduces version 2.1 maps, failures, and repeated seeds");
 
         // The serialized plan is the same payload downloaded from the page.
         boundary = JsonSerializer.Deserialize<StudyPlan>(JsonSerializer.Serialize(boundary))!;
-        var borders = await Studies.RunAsync(boundary, StudyPreset.ChunkBoundaries);
+        // Some locales print a minus sign as U+2212. Negative coordinates must hash
+        // to the same bytes as in the archived ASCII representation.
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var alternate = (System.Globalization.CultureInfo)culture.Clone();
+        alternate.NumberFormat.NegativeSign = "−";
+        List<StudyResult> borders;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = alternate;
+            borders = await Studies.RunAsync(boundary, StudyPreset.ChunkBoundaries);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
         Assert(borders.Count == 54 && borders.Count(r => !r.Complete) == 2, "Boundary matrix or retained failures changed.");
         Assert(borders.All(r => r.Changed == 0 && r.Edges.InternalInvalid == 0 && r.Edges.BoundaryInvalid == 0),
             "A boundary study changed published tiles or accepted an invalid edge.");
@@ -46,9 +65,9 @@ internal static class StudyChecks
             "Complete worlds have the wrong seam counts.");
         var surrounded = borders.Single(r => r.Case.Fixture == "River" && r.Case.Mode == TileInstructionMode.Directional &&
             r.Case.Size == 60 && r.Case.Route == "origin-last");
-        Assert(!surrounded.Complete && surrounded.CachedTiles == 3200 && surrounded.PreservedChecks > 0 &&
-            surrounded.OutputHash == "06998E84D62436BBFD3888CDE5A0E796FC28D0C649CFD42B05DC74FA82706A10",
-            "The preset lost the archived incompatible-border case.");
+        Assert(!surrounded.Complete && surrounded.CachedTiles == 3200 && surrounded.PreservedChecks > 0 && surrounded.Attempts == 9 &&
+            surrounded.OutputHash == "B24FB8676E5392B4612E9FAD5A5E3796F651D111D9AF6EEC222D904A3903CC78",
+            "The preset lost the version 2.1 incompatible-border case.");
         Assert(surrounded.Case.Requests.First() == new StudyRequest(-20, -20) &&
             surrounded.Case.Requests.Last() == new StudyRequest(0, 0), "Origin-last no longer tests negative coordinates and a surrounded chunk.");
         Console.WriteLine("PASS boundary preset replays exported inputs and keeps incomplete maps distinct from valid edges");
@@ -65,7 +84,23 @@ internal static class StudyChecks
         catch (OperationCanceledException) { cancelled = true; }
         Assert(cancelled, "A cancelled study started work.");
         Console.WriteLine("PASS study cancellation stops the batch without publishing partial results");
-        return 4;
+
+        var tile = Guid.NewGuid();
+        var extremes = new Dictionary<(int, int), Guid> { [(int.MinValue, 0)] = tile, [(int.MaxValue, 0)] = tile };
+        var metrics = Experiments.Measure(extremes, [new(tile)], TileInstructionMode.TileByTile);
+        Assert(metrics.Regions == 2 && metrics.Largest == 0.5 && metrics.Violations == 0,
+            "Opposite ends of the coordinate range were treated as adjacent.");
+        Console.WriteLine("PASS experiment metrics keep extreme coordinates separate");
+
+        using var pilotCancel = new CancellationTokenSource();
+        var lastRun = new StudyProgress(p => { if (p.Done == p.Total) pilotCancel.Cancel(); });
+        var fixture = new ExperimentFixture("uniform", [new(0, 0, tile), new(1, 0, tile), new(0, 1, tile)]);
+        cancelled = false;
+        try { await Experiments.RunAsync([fixture], new(1, [20], false), lastRun, pilotCancel.Token); }
+        catch (OperationCanceledException) { cancelled = true; }
+        Assert(cancelled, "A pilot cancelled during its final run still published results.");
+        Console.WriteLine("PASS pilot honors cancellation before publishing the last result");
+        return 6;
     }
 
     private static void Assert(bool condition, string message)

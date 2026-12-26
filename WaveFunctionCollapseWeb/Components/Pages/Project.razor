@@ -1,36 +1,86 @@
 @page "/project"
 @using WaveFunctionCollapseWeb.Data
 @inject IJSRuntime JS
+@implements IDisposable
 <PageTitle>Save and load project</PageTitle>
 <h3 class="center-text">Save and load project</h3>
 <div class="panel settings-panel">
     <p>Download a JSON snapshot containing tiles and images, rules, biomes, input, settings, and the generated world's original recipe and exploration route.</p>
     <p>Each browser tab has its own workspace. Download a project before refreshing or closing the tab. Loading replaces this tab's workspace only after the file has been validated and reconstructed.</p>
-    <button class="primary" disabled="@busy" @onclick="Save">Download project</button>
-    <label>Load project JSON (up to 32 MB) <InputFile accept="application/json,.json" OnChange="Load" disabled="@busy" /></label>
-    <p class="help">Reconstruction requires the same algorithm version and runtime family. Animated images use their first frame. Existing editing undo history is not included.</p>
+    <button class="primary" disabled="@Busy" @onclick="Save">Download project</button>
+    <label>
+        Load project JSON (up to 32 MB)
+        <InputFile @key="fileRevision" accept="application/json,.json" OnChange="Load" disabled="@Busy" />
+    </label>
+    @if (loading != null)
+    {
+        <button @onclick="CancelLoad">Cancel loading</button>
+    }
+    <p class="help">Projects saved with versions 2.1, 2.1.1 and 2.1.2 require the same .NET major version. Animated images use their first frame. Loading a project clears undo history.</p>
     @if (message != null) { <p class="notice" role="status">@message</p> }
 </div>
 @code {
-    bool busy; string? message;
-    async Task Save()
+    private CancellationTokenSource? loading;
+    private bool saving;
+    private bool Busy => loading != null || saving;
+    private int fileRevision;
+    private string? message;
+
+    private async Task Save()
     {
-        try { await JS.InvokeVoidAsync("projectFiles.download", "wfc-project.json", "application/json", DataManager.SaveProject()); message = "Project downloaded."; }
-        catch (ArgumentException ex) { message = ex.Message; }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException) { message = "The download could not complete. Try again."; }
-    }
-    async Task Load(InputFileChangeEventArgs e)
-    {
-        busy = true; message = "Validating and reconstructing the project…";
+        if (Busy) return;
+        saving = true;
         try
         {
-            using var stream = e.File.OpenReadStream(DataManager.MaxProjectBytes);
+            string json = DataManager.SaveProject();
+            await JS.InvokeVoidAsync("projectFiles.download", "wfc-project.json", "application/json", json);
+            message = "Project downloaded.";
+        }
+        catch (ArgumentException ex)
+        {
+            message = ex.Message;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            message = "The download could not complete. Try again.";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task Load(InputFileChangeEventArgs e)
+    {
+        if (Busy) return;
+        using var request = new CancellationTokenSource();
+        loading = request;
+        message = "Validating and reconstructing the project…";
+        try
+        {
+            using var stream = e.File.OpenReadStream(DataManager.MaxProjectBytes, request.Token);
             using var reader = new StreamReader(stream);
-            await DataManager.LoadProjectAsync(await reader.ReadToEndAsync());
+            string json = await reader.ReadToEndAsync(request.Token);
+            await DataManager.LoadProjectAsync(json, request.Token);
             message = "Project loaded. Open the map editor to continue.";
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or System.Text.Json.JsonException)
-        { message = $"Project not loaded: {ex.Message}"; }
-        finally { busy = false; }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+            message = "Loading canceled. Your current project is unchanged.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or JSException)
+        {
+            message = $"Project not loaded: {ex.Message}";
+        }
+        finally
+        {
+            loading = null;
+            // A new input lets the browser raise change for the same file after a retry.
+            fileRevision++;
+        }
     }
+
+    private void CancelLoad() => loading?.Cancel();
+
+    public void Dispose() => CancelLoad();
 }
